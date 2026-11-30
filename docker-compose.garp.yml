@@ -44,13 +44,13 @@ services:
     environment:
       - TZ=${TZ:-Europe/Paris}
       - COLLECTIONS=crowdsecurity/caddy
-      - SCENARIOS=LePresidente/http-generic-401-bf
       - GARP_WEBHOOK_URL=${GARP_WEBHOOK_URL:-}
       # the key ohara-gate gives to ask who is banned (docker-compose.garp-gate.yml)
       - BOUNCER_KEY_gate=${GARP_GATE_KEY:-}
     volumes:
       - ./garp/crowdsec/acquis.yaml:/etc/crowdsec/acquis.yaml:ro
       - ./garp/crowdsec/profiles.yaml:/etc/crowdsec/profiles.yaml:ro
+      - ./garp/crowdsec/gate-bf.yaml:/etc/crowdsec/scenarios/garp-gate-bf.yaml:ro
       - ./garp/crowdsec/discord.yaml:/etc/crowdsec/notifications/http.yaml:ro
       - crowdsec-config:/etc/crowdsec
       - crowdsec-data:/var/lib/crowdsec/data
