@@ -374,12 +374,16 @@ def watch(state, deep, now=None):
 
 
 def running_images():
+    """{image: [containers]} of the running containers."""
     try:
         listed = docker("/containers/json")
     except (OSError, ValueError) as e:
         log(f"docker: {e}")
-        return []
-    return sorted({c["Image"] for c in listed})
+        return {}
+    images = {}
+    for c in listed:
+        images.setdefault(c["Image"], []).append(c["Names"][0].lstrip("/"))
+    return dict(sorted(images.items()))
 
 
 def trivy(image):
@@ -399,15 +403,20 @@ def trivy(image):
 
 
 def trivy_lines(images):
+    """Lines of the audit for {image: [containers]}. A container whose image lost
+    its name (rebuilt since it started) cannot be scanned: it is said to recreate."""
     out, clean, failed = [], 0, []
-    for image in images:
+    for image, names in images.items():
+        if image.startswith("sha256:"):
+            out.append(f"  ♻️ {', '.join(names)} : tourne sur une ancienne image, à recréer")
+            continue
         found = trivy(image)
         if found is None:
             failed.append(image)
         elif found[0] or found[1]:
-            crit, high, names = found
-            shown = ", ".join(names[:3]) + (" …" if len(names) > 3 else "")
-            out.append(f"  • `{image}` : {crit} critiques, {high} graves" + (f" — {shown}" if names else ""))
+            crit, high, flaws = found
+            shown = ", ".join(flaws[:3]) + (" …" if len(flaws) > 3 else "")
+            out.append(f"  • `{image}` : {crit} critiques, {high} graves" + (f" — {shown}" if flaws else ""))
         else:
             clean += 1
     out.append(f"  ✅ {clean} images sans faille corrigeable")

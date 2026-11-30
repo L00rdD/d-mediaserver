@@ -183,10 +183,11 @@ class Changes(unittest.TestCase):
 
 class Audit(Host):
     def test_running_images(self):
-        with mock.patch.object(garp, "docker", return_value=[{"Image": "b"}, {"Image": "a"}, {"Image": "b"}]):
-            self.assertEqual(garp.running_images(), ["a", "b"])
+        listed = [{"Image": "b", "Names": ["/x"]}, {"Image": "a", "Names": ["/y"]}, {"Image": "b", "Names": ["/z"]}]
+        with mock.patch.object(garp, "docker", return_value=listed):
+            self.assertEqual(garp.running_images(), {"a": ["y"], "b": ["x", "z"]})
         with mock.patch.object(garp, "docker", side_effect=ValueError):
-            self.assertEqual(garp.running_images(), [])
+            self.assertEqual(garp.running_images(), {})
 
     def test_trivy_counts_fixable_flaws(self):
         report = {"Results": [{"Vulnerabilities": [
@@ -202,9 +203,9 @@ class Audit(Host):
     def test_trivy_lines(self):
         found = {"bad": (4, 2, ["C1", "C2", "C3", "C4"]), "high": (0, 3, []), "ok": (0, 0, []), "err": None}
         with mock.patch.object(garp, "trivy", side_effect=found.get):
-            out = garp.trivy_lines(["bad", "high", "ok", "err"])
+            out = garp.trivy_lines({"bad": ["b"], "high": ["h"], "ok": ["o"], "err": ["e"], "sha256:ab": ["tunnel"]})
         self.assertEqual(out, ["  • `bad` : 4 critiques, 2 graves — C1, C2, C3 …", "  • `high` : 0 critiques, 3 graves",
-                               "  ✅ 1 images sans faille corrigeable", "  ❔ pas lues : err"])
+                               "  ♻️ tunnel : tourne sur une ancienne image, à recréer", "  ✅ 1 images sans faille corrigeable", "  ❔ pas lues : err"])
 
     def test_lynis_report(self):
         report = garp.lynis_report(self.put("r.dat", LYNIS))
@@ -224,7 +225,7 @@ class Audit(Host):
         self.assertIn("  ⚠️ le rapport date de 10 jours", garp.lynis_lines(state))
 
     def test_audit_says_everything(self):
-        with mock.patch.object(garp, "running_images", return_value=[]), mock.patch.object(garp, "say") as say:
+        with mock.patch.object(garp, "running_images", return_value={}), mock.patch.object(garp, "say") as say:
             out = garp.audit({})
         self.assertEqual(out[0], "🔎 **Audit de la semaine**")
         say.assert_called_once()
