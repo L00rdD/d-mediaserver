@@ -164,10 +164,37 @@ class Changes(unittest.TestCase):
         self.assertEqual(garp.dangers(shot, said, 1000 + garp.REMIND), {"procs": ["miner"]})
         self.assertEqual(set(said), {"miner"})
 
-    def test_describe(self):
-        out = garp.describe({"ports": (["tcp 4444"], ["tcp 80"])}, {"procs": ["miner"]})
-        self.assertEqual(out, ["**⚠️ Processus suspects**", "  🔺 miner", "**Ports ouverts**",
-                               "  ➕ tcp 4444", "  ➖ tcp 80"])
+    def test_entries_word_each_change(self):
+        changes = {"ports": (["tcp 4444"], ["tcp 80"]),
+                   "files": (["/etc/sudoers [b]", "/etc/new [c]"], ["/etc/sudoers [a]", "/etc/old [d]"])}
+        self.assertEqual(garp.entries(changes, {"procs": ["miner"]}), [
+            ("🔴", "procs", "Processus suspect (mineur, ou lancé depuis /tmp) : `miner`"),
+            ("🟡", "ports", "Nouveau port ouvert : `tcp 4444`"),
+            ("ℹ️", "ports", "Port fermé : `tcp 80`"),
+            ("🟡", "files", "Fichier de sécurité modifié : `/etc/sudoers`"),
+            ("🟡", "files", "Fichier de sécurité apparu : `/etc/new [c]`"),
+            ("ℹ️", "files", "Fichier de sécurité supprimé : `/etc/old [d]`"),
+        ])
+
+    def test_message_normal_change(self):
+        text = garp.message(garp.entries({"units": ([], ["timers.target: lynis.timer"])}, {}))
+        self.assertEqual(text.splitlines(), [
+            "ℹ️ **Garp : un changement sur le Pi, sans doute normal**",
+            "ℹ️ Service qui ne démarre plus tout seul : `timers.target: lynis.timer`",
+            "Si c'est toi (installation, mise à jour, réglage), rien à faire : Garp l'a noté et n'en reparlera plus.",
+        ])
+
+    def test_message_to_check_says_what_to_do_once(self):
+        text = garp.message(garp.entries({"ports": (["tcp 1", "tcp 2"], [])}, {}))
+        self.assertTrue(text.startswith("🟡 **Garp : un changement à vérifier"))
+        self.assertEqual(text.count("→ "), 1)
+        self.assertIn("ss -tulpn", text)
+
+    def test_message_danger_is_said_again(self):
+        text = garp.message(garp.entries({"keys": (["d: ssh-rsa x"], [])}, {"tmp_exec": ["/tmp/x"]}))
+        self.assertTrue(text.startswith("🔴 **Garp : à vérifier tout de suite"))
+        self.assertEqual(text.count("→ "), 2)
+        self.assertTrue(text.endswith("Garp le redira toutes les 6 heures tant que c'est là."))
 
     def test_watch_learns_then_reports(self):
         shots = [{"ports": ["tcp 22"], "containers": ["a"], "procs": []},
@@ -176,8 +203,8 @@ class Changes(unittest.TestCase):
         with mock.patch.object(garp, "picture", side_effect=shots), mock.patch.object(garp, "say") as say:
             self.assertEqual(garp.watch(state, False), [])
             self.assertIn("1 ports ouverts, 1 conteneurs", say.call_args[0][0])
-            self.assertEqual(garp.watch(state, False), ["**Ports ouverts**", "  ➕ tcp 4444"])
-            self.assertIn("tcp 4444", say.call_args[0][0])
+            self.assertEqual(garp.watch(state, False), [("🟡", "ports", "Nouveau port ouvert : `tcp 4444`")])
+            self.assertIn("`tcp 4444`", say.call_args[0][0])
         self.assertEqual(state["picture"], {"ports": ["tcp 22", "tcp 4444"], "containers": ["a"]})
 
 
@@ -205,7 +232,13 @@ class Audit(Host):
         with mock.patch.object(garp, "trivy", side_effect=found.get):
             out = garp.trivy_lines({"bad": ["b"], "high": ["h"], "ok": ["o"], "err": ["e"], "sha256:ab": ["tunnel"]})
         self.assertEqual(out, ["  • `bad` : 4 critiques, 2 graves — C1, C2, C3 …", "  • `high` : 0 critiques, 3 graves",
-                               "  ♻️ tunnel : tourne sur une ancienne image, à recréer", "  ✅ 1 images sans faille corrigeable", "  ❔ pas lues : err"])
+                               "  ♻️ tunnel : tourne sur une ancienne image, à recréer", "  ✅ 1 images sans faille corrigeable", "  ❔ pas lues : err", out[-1]])
+        self.assertTrue(out[-1].startswith("  → Une faille corrigée"))
+        with mock.patch.object(garp, "trivy", return_value=(0, 0, [])):
+            self.assertEqual(garp.trivy_lines({"ok": ["o"]}), ["  ✅ 1 images sans faille corrigeable"])
+        self.assertTrue(out[-1].startswith("  → Une faille corrigée"))
+        with mock.patch.object(garp, "trivy", return_value=(0, 0, [])):
+            self.assertEqual(garp.trivy_lines({"ok": ["o"]}), ["  ✅ 1 images sans faille corrigeable"])
 
     def test_lynis_report(self):
         report = garp.lynis_report(self.put("r.dat", LYNIS))
@@ -219,7 +252,7 @@ class Audit(Host):
         state = {"lynis": ["Install debsums (PKGS-7370)"]}
         out = garp.lynis_lines(state)
         self.assertEqual(out, ["  Indice de durcissement : 65/100, 2 conseils", "  ⚠️ PermitRootLogin is set (SSH-7408)",
-                               "  ➕ Configure a firewall (FIRE-4590)"])
+                               "  ➕ Configure a firewall (FIRE-4590)", out[-1]])
         old = time.time() - 10 * 86400
         os.utime(path, (old, old))
         self.assertIn("  ⚠️ le rapport date de 10 jours", garp.lynis_lines(state))

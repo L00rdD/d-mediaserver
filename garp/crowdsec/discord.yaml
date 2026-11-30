@@ -5,8 +5,9 @@ log_level: info
 format: |
   {{- $m := "" -}}
   {{- range . -}}{{- $a := . -}}{{- range .Decisions -}}
-  {{- $m = printf "%s🚫 Garp a fermé la porte d'Ohara à %s pour %s (%s, %d tentatives)\n" $m .Value .Duration .Scenario $a.EventsCount -}}
+  {{- $m = printf "%s🚫 **Garp a fermé la porte d'Ohara à %s pour %s** (%s, %d requêtes)\n" $m .Value .Duration .Scenario $a.EventsCount -}}
   {{- end -}}{{- end -}}
+  {{- $m = printf "%sℹ️ Rien à faire : la porte s'est défendue seule. Si c'est toi ou un proche qui s'est trompé de mot de passe : `docker exec crowdsec cscli decisions delete --ip <adresse>`." $m -}}
   {"username": "Garp", "content": {{ $m | toJson }}}
 url: ${GARP_WEBHOOK_URL}
 method: POST

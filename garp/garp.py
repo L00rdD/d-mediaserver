@@ -79,6 +79,39 @@ LABELS = {
     "procs": "⚠️ Processus suspects",
     "tmp_exec": "⚠️ Exécutables dans un dossier temporaire",
 }
+RED, YELLOW, INFO = "🔴", "🟡", "ℹ️"
+# per category: what appeared (level, words), what went away, and what to do when
+# it was not you
+SAY = {
+    "users": ((RED, "Nouveau compte qui peut se connecter"), (INFO, "Compte retiré"),
+              "Si tu n'as créé aucun compte, regarde `/etc/passwd` : un intrus s'est peut-être fait une porte."),
+    "groups": ((RED, "Nouveau membre d'un groupe admin"), (INFO, "Retiré d'un groupe admin"),
+               "Être dans sudo ou docker, c'est être root : `sudo gpasswd -d <nom> <groupe>` s'il n'a rien à y faire."),
+    "keys": ((RED, "Nouvelle clé SSH autorisée à se connecter"), (YELLOW, "Clé SSH retirée"),
+             "Si tu n'as pas ajouté de clé, retire-la de `~/.ssh/authorized_keys` : quelqu'un d'autre peut entrer."),
+    "files": ((YELLOW, "Fichier de sécurité apparu"), (INFO, "Fichier de sécurité supprimé"),
+              "Ces fichiers règlent SSH, sudo et le chargement des programmes : sans mise à jour de ta part, "
+              "regarde ce qui a changé dedans."),
+    "ports": ((YELLOW, "Nouveau port ouvert"), (INFO, "Port fermé"),
+              "Normal après l'ajout d'une appli. Sinon, vois qui écoute : `sudo ss -tulpn | grep :<port>`."),
+    "cron": ((YELLOW, "Nouvelle tâche planifiée"), (INFO, "Tâche planifiée retirée"),
+             "Une tâche qu'aucune installation n'explique est un classique pour revenir : `crontab -l`, `ls /etc/cron.d`."),
+    "units": ((YELLOW, "Nouveau service lancé au démarrage"), (INFO, "Service qui ne démarre plus tout seul"),
+              "Normal après une installation. Sinon : `systemctl status <service>`."),
+    "containers": ((INFO, "Nouveau conteneur"), (INFO, "Conteneur supprimé"), ""),
+    "suid": ((RED, "Nouveau programme qui s'exécute en root"), (INFO, "Programme root retiré"),
+             "Sans installation de paquet, c'est suspect : `dpkg -S <chemin>` dit s'il vient d'un paquet."),
+    "procs": ((RED, "Processus suspect (mineur, ou lancé depuis /tmp)"), None,
+              "Possible infection : coupe le Pi d'Internet, regarde `ps -ef`, et ne le rebranche qu'une fois compris."),
+    "tmp_exec": ((RED, "Programme déposé dans un dossier temporaire"), None,
+                 "Un exécutable dans /tmp est souvent un dépôt d'intrus : regarde-le avant de le supprimer."),
+}
+MODIFIED = (YELLOW, "Fichier de sécurité modifié")
+TITLES = {
+    RED: "🔴 **Garp : à vérifier tout de suite sur le Pi**",
+    YELLOW: "🟡 **Garp : un changement à vérifier sur le Pi**",
+    INFO: "ℹ️ **Garp : un changement sur le Pi, sans doute normal**",
+}
 DANGERS = ("procs", "tmp_exec")
 
 
@@ -337,16 +370,39 @@ def dangers(shot, said, now):
     return out
 
 
-def describe(changes, found):
-    out = []
-    for cat, facts in found.items():
-        out.append(f"**{LABELS[cat]}**")
-        out += [f"  🔺 {f}" for f in facts]
+def split_files(appeared, gone):
+    """A watched file seen with a new digest is modified, not appeared and gone."""
+    path = lambda f: f.rsplit(" [", 1)[0]  # noqa: E731
+    modified = {path(f) for f in appeared} & {path(f) for f in gone}
+    return (sorted(modified), [f for f in appeared if path(f) not in modified],
+            [f for f in gone if path(f) not in modified])
+
+
+def entries(changes, found):
+    """[(level, category, line)] of what Garp has to say."""
+    out = [(SAY[cat][0][0], cat, f"{SAY[cat][0][1]} : `{f}`") for cat, facts in found.items() for f in facts]
     for cat, (appeared, gone) in changes.items():
-        out.append(f"**{LABELS[cat]}**")
-        out += [f"  ➕ {f}" for f in appeared]
-        out += [f"  ➖ {f}" for f in gone]
+        if cat == "files":
+            modified, appeared, gone = split_files(appeared, gone)
+            out += [(MODIFIED[0], cat, f"{MODIFIED[1]} : `{f}`") for f in modified]
+        for (level, words), facts in zip(SAY[cat][:2], (appeared, gone)):
+            out += [(level, cat, f"{words} : `{f}`") for f in facts]
     return out
+
+
+def message(said):
+    """The Discord message of entries(): the worst level first, each line with its
+    level, what to do for those that need a look, and whether it will be said again."""
+    levels = {level for level, _, _ in said}
+    worst = next(level for level in (RED, YELLOW, INFO) if level in levels)
+    out = [TITLES[worst]] + [f"{level} {line}" for level, _, line in said]
+    todo = dict.fromkeys(cat for level, cat, _ in said if level != INFO and SAY[cat][2])
+    out += [f"→ {SAY[cat][2]}" for cat in todo]
+    if any(cat in DANGERS for _, cat, _ in said):
+        out.append("Garp le redira toutes les 6 heures tant que c'est là.")
+    else:
+        out.append("Si c'est toi (installation, mise à jour, réglage), rien à faire : Garp l'a noté et n'en reparlera plus.")
+    return "\n".join(out)
 
 
 def first_words(shot):
@@ -359,11 +415,11 @@ def watch(state, deep, now=None):
     shot = picture(deep)
     old = state.get("picture")
     found = dangers(shot, state.setdefault("said", {}), now)
-    out = describe(compare(old or {}, shot), found)
+    out = entries(compare(old or {}, shot), found)
     if old is None:
         say(first_words(shot))
     if out:
-        say("\n".join(["👁️ Garp a vu du changement sur le Pi :"] + out))
+        say(message(out))
     merged = dict(old or {})
     merged.update({k: v for k, v in shot.items() if v is not None and k not in DANGERS})
     state["picture"] = merged
@@ -422,6 +478,9 @@ def trivy_lines(images):
     out.append(f"  ✅ {clean} images sans faille corrigeable")
     if failed:
         out.append(f"  ❔ pas lues : {', '.join(failed)}")
+    if len(out) > 1 + bool(failed):
+        out.append("  → Une faille corrigée l'est dans la version suivante de l'image : `docker compose pull && "
+                   "docker compose up -d` en enlève la plupart. Celles qui restent attendent leur éditeur.")
     return out
 
 
@@ -452,6 +511,7 @@ def lynis_lines(state):
         out.append(f"  ⚠️ le rapport date de {int(age // 86400)} jours")
     out += [f"  ⚠️ {w}" for w in report["warnings"]]
     out += [f"  ➕ {s}" for s in new]
+    out.append("  → L'indice monte en suivant les conseils ; le détail d'un conseil : `sudo lynis show details <CODE>`.")
     return out
 
 
