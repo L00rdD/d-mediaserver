@@ -1,0 +1,30 @@
+# ohara-gate with CrowdSec (docker-compose.garp-gate.yml): the same door as
+# tunnel/Caddyfile, which now logs each request for CrowdSec and turns away the
+# addresses it banned, and those of its community blocklist.
+{
+	# behind the Cloudflare tunnel, the visitor's address is in Cf-Connecting-Ip
+	servers {
+		trusted_proxies static private_ranges
+		client_ip_headers Cf-Connecting-Ip X-Forwarded-For
+	}
+	crowdsec {
+		api_url http://crowdsec:8080
+		api_key {$GATE_CROWDSEC_KEY}
+	}
+}
+
+:8080 {
+	log {
+		output stdout
+		format json
+	}
+	route {
+		crowdsec
+		basic_auth {
+			{$GATE_USER} {$GATE_HASH}
+		}
+		reverse_proxy ohara:8585 {
+			flush_interval -1
+		}
+	}
+}

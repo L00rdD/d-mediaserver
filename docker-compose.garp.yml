@@ -1,0 +1,63 @@
+# Optional: Garp keeps watch over the Pi (see Garp in the README).
+# - garp (garp/garp.py) compares every 30 minutes the users, SSH keys, ports, cron
+#   jobs, services, containers and setuid programs with their last picture, looks
+#   for miners and programs in /tmp, and audits every Sunday (Trivy on the images,
+#   the Lynis report of garp/install.sh); it tells all on Discord. It reads the
+#   host's files read-only under /host, and Docker's socket.
+# - crowdsec reads ohara-gate's log and bans those who try passwords or probe it;
+#   docker-compose.garp-gate.yml makes ohara-gate turn them away.
+# Switch it on in .env:
+#   COMPOSE_FILE=...:docker-compose.garp.yml
+#   GARP_WEBHOOK_URL=https://discord.com/api/webhooks/...
+services:
+  garp:
+    build:
+      dockerfile_inline: |
+        FROM aquasec/trivy:latest AS trivy
+        FROM python:3-alpine
+        COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/trivy
+    image: garp:local
+    container_name: garp
+    init: true
+    network_mode: host
+    pid: host
+    # read the executable of every process, the host's included
+    cap_add:
+      - SYS_PTRACE
+    security_opt:
+      - apparmor:unconfined
+    command: ["python", "-u", "/app/garp.py"]
+    environment:
+      - TZ=${TZ:-Europe/Paris}
+      - GARP_WEBHOOK_URL=${GARP_WEBHOOK_URL:-}
+      - GARP_HOUR=${GARP_HOUR:-3}
+      - DOCKER_HOST=unix:///host/run/docker.sock
+    volumes:
+      - ./garp:/app:ro
+      - /:/host:ro
+      - garp:/state
+    restart: unless-stopped
+
+  crowdsec:
+    image: crowdsecurity/crowdsec:latest
+    container_name: crowdsec
+    environment:
+      - TZ=${TZ:-Europe/Paris}
+      - COLLECTIONS=crowdsecurity/caddy
+      - SCENARIOS=LePresidente/http-generic-401-bf
+      - GARP_WEBHOOK_URL=${GARP_WEBHOOK_URL:-}
+      # the key ohara-gate gives to ask who is banned (docker-compose.garp-gate.yml)
+      - BOUNCER_KEY_gate=${GARP_GATE_KEY:-}
+    volumes:
+      - ./garp/crowdsec/acquis.yaml:/etc/crowdsec/acquis.yaml:ro
+      - ./garp/crowdsec/profiles.yaml:/etc/crowdsec/profiles.yaml:ro
+      - ./garp/crowdsec/discord.yaml:/etc/crowdsec/notifications/http.yaml:ro
+      - crowdsec-config:/etc/crowdsec
+      - crowdsec-data:/var/lib/crowdsec/data
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    restart: unless-stopped
+
+volumes:
+  garp:
+  crowdsec-config:
+  crowdsec-data:

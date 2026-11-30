@@ -1,0 +1,14 @@
+# Each ban said on Garp's Discord channel (GARP_WEBHOOK_URL)
+type: http
+name: discord
+log_level: info
+format: |
+  {{- $m := "" -}}
+  {{- range . -}}{{- $a := . -}}{{- range .Decisions -}}
+  {{- $m = printf "%s🚫 Garp a fermé la porte d'Ohara à %s pour %s (%s, %d tentatives)\n" $m .Value .Duration .Scenario $a.EventsCount -}}
+  {{- end -}}{{- end -}}
+  {"username": "Garp", "content": {{ $m | toJson }}}
+url: ${GARP_WEBHOOK_URL}
+method: POST
+headers:
+  Content-Type: application/json
