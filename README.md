@@ -439,7 +439,7 @@ Its first run only learns the machine and says what it found. A change is posted
 
 **Every Sunday** after `GARP_HOUR`, Garp also audits: [Trivy](https://trivy.dev) looks for known flaws that have a fix in the images of the running containers (critical ones named), and [Lynis](https://cisofy.com/lynis/) gives the host's hardening index, its warnings and the advice that is new since last week. Lynis runs on the host, on Sunday at 2:00, once installed with `sudo ./garp/install.sh`.
 
-**CrowdSec** reads the log of `ohara-gate`, the only door open to the internet (see [Ohara from the internet](#ohara-from-the-internet-behind-a-password-optional)): someone who tries passwords or probes the site is banned 4 hours, and said on Discord. `docker-compose.garp-gate.yml` rebuilds `ohara-gate` with CrowdSec's module so that it turns them away, along with the addresses of CrowdSec's community blocklist. Addresses of the home network and ZeroTier are never banned.
+**CrowdSec** reads the log of `ohara-gate`, the only door open to the internet (see [Ohara from the internet](#ohara-from-the-internet-behind-a-password-optional)): someone who gets the password wrong more than 8 times ([`garp/crowdsec/gate-bf.yaml`](garp/crowdsec/gate-bf.yaml)) or probes the site is banned 4 hours, and said on Discord. `docker-compose.garp-gate.yml` rebuilds `ohara-gate` with CrowdSec's module so that it turns them away, along with the addresses of CrowdSec's community blocklist. Addresses of the home network and ZeroTier are never banned.
 
 ```text
 COMPOSE_FILE=...:docker-compose.tunnel.yml:docker-compose.garp.yml:docker-compose.garp-gate.yml
