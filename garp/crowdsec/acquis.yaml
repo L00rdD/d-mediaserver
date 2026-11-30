@@ -1,7 +1,0 @@
-# What CrowdSec reads: the access log of ohara-gate, Ohara's door to the internet
-# (docker-compose.tunnel.yml), through Docker's socket.
-source: docker
-container_name:
-  - ohara-gate
-labels:
-  type: caddy

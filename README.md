@@ -423,34 +423,7 @@ See what it did: `journalctl -u mediaserver-fakes -n 20`. Stop it: `sudo systemc
 
 ## 🛡️ Garp: Watch Over the Pi (optional)
 
-`docker-compose.garp.yml` adds two containers that keep watch and say on Discord what they see. Nothing is posted while all stays the same.
-
-**Garp** ([`garp/garp.py`](garp/garp.py)) reads the host's files read-only and Docker's socket. Every 30 minutes it compares the machine with its last picture of it, and posts what appeared or went away:
-
-| Watched | Why |
-| :--- | :--- |
-| Users with a shell or uid 0, members of `sudo`, `docker`, `adm` | an account added to get back in |
-| SSH keys allowed to log in, `sshd_config`, `sudoers`, `ld.so.preload` | the usual doors of an intruder |
-| Listening ports (ephemeral ones aside), cron jobs, enabled systemd units, Docker containers | something that starts on its own or waits for orders |
-| Setuid programs of the system disk, once a day after `GARP_HOUR` | a way to become root |
-| A process that looks like a miner or runs from `/tmp`, an executable in `/tmp`, `/var/tmp` or `/dev/shm` | the signs of an infection: said again every 6 hours while they stay |
-
-Its first run only learns the machine and says what it found. A change is posted once, then becomes the new picture: a port you open on purpose is said one time.
-
-**Every Sunday** after `GARP_HOUR`, Garp also audits: [Trivy](https://trivy.dev) looks for known flaws that have a fix in the images of the running containers (critical ones named), and [Lynis](https://cisofy.com/lynis/) gives the host's hardening index, its warnings and the advice that is new since last week. Lynis runs on the host, on Sunday at 2:00, once installed with `sudo ./garp/install.sh`.
-
-**CrowdSec** reads the log of `ohara-gate`, the only door open to the internet (see [Ohara from the internet](#ohara-from-the-internet-behind-a-password-optional)): someone who gets the password wrong more than 8 times ([`garp/crowdsec/gate-bf.yaml`](garp/crowdsec/gate-bf.yaml)) or probes the site is banned 4 hours, and said on Discord. `docker-compose.garp-gate.yml` rebuilds `ohara-gate` with CrowdSec's module so that it turns them away, along with the addresses of CrowdSec's community blocklist. Addresses of the home network and ZeroTier are never banned.
-
-```text
-COMPOSE_FILE=...:docker-compose.tunnel.yml:docker-compose.garp.yml:docker-compose.garp-gate.yml
-GARP_WEBHOOK_URL=https://discord.com/api/webhooks/...
-GARP_GATE_KEY=<32 random letters and digits>
-#GARP_HOUR=3
-```
-
-then `docker compose up -d --build` and `sudo ./garp/install.sh`. Run a round now: `docker exec garp python /app/garp.py watch` (or `audit`). See who CrowdSec banned: `docker exec crowdsec cscli decisions list`; lift a ban: `docker exec crowdsec cscli decisions delete --ip <address>`.
-
-> Garp sees the whole machine and Docker's socket: it is as powerful as root. It only reads, and only talks to Discord and to Trivy's database.
+Garp keeps watch over the Pi and bans those who try ohara-gate's password. It lives in its own private repository, cloned here as `garp/` (ignored by this one); its README says how to switch it on.
 
 ---
 
@@ -463,7 +436,7 @@ Run these from the `mediaserver` folder on the Pi.
 | Get the latest version of this project | `git pull && docker compose up -d` |
 | ... and the home page changed | nothing more: reload the page |
 | ... and `watchdog/` or `hotspot/` changed | `sudo ./watchdog/install.sh` or `sudo ./hotspot/install.sh` |
-| ... and `garp/` changed | `docker compose up -d --build garp` (and `sudo ./garp/install.sh` if its Lynis files changed) |
+| ... and Garp changed | `git -C garp pull`, then `docker compose up -d --build garp crowdsec` (and `sudo ./garp/install.sh` if its Lynis files changed) |
 | Update the apps themselves | `docker compose pull && docker compose up -d` |
 | Apply a change made in `.env` | `docker compose up -d` (and the `install.sh` of the watchdog or hotspot if it is their setting) |
 | See what an app says | `docker compose logs --tail 50 radarr` |

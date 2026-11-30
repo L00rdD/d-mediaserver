@@ -1,9 +1,0 @@
-[Unit]
-Description=Garp: Lynis audit of the host (/var/log/lynis-report.dat)
-
-[Service]
-Type=oneshot
-Nice=15
-IOSchedulingClass=idle
-ExecStart=/usr/sbin/lynis audit system --cronjob --quiet
-TimeoutStartSec=30min
