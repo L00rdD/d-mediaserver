@@ -28,6 +28,7 @@ Options, each one off until you turn it on:
 | [Wifi fallback hotspot](#wifi-fallback-hotspot) | The Pi opens its own wifi when the home network is gone, so the films stay watchable. | `sudo ./hotspot/install.sh` |
 | [One Piece scans](#%EF%B8%8F-one-piece-scans-optional) | A home page card and a Discord post for each new chapter. | 2 lines in `.env` |
 | [Video games](#-video-games-optional) | Kirby: a catalogue per console (Switch, Nintendo, PlayStation, Xbox, Sega, retro, PC), searched and downloaded like films. | 2 lines in `.env` |
+| [Film links](#-film-links-optional) | Portkey: a link to download a film of the library from anywhere, to send to anyone, until it expires. | 1 line in `.env` |
 | [Resin printer](#%EF%B8%8F-resin-printer-optional) | A home page card that shows while the Anycubic printer is on, with the print going on. | 2 lines in `.env` |
 | [No login at home](#-passwords) | Radarr, Sonarr and Prowlarr open without a password on the home network. | 1 line in `.env` |
 
@@ -52,6 +53,7 @@ This environment is powered by the *Arr* suite and Jellyfin:
 | **[Gluetun](https://github.com/qdm12/gluetun)** | Optional VPN client that Transmission goes through (see VPN). | |
 | **Ohara** | Optional manga library: finds volumes through Prowlarr, downloads and reads them (see Anime and Manga). | `8585` |
 | **Kirby** | Optional video games, console by console: catalogues searched through Prowlarr, downloaded by Transmission, installed from the console (see Video Games). | `8587`, `8586` |
+| **Portkey** | Optional links to download a film from anywhere, until they expire (see Film Links). | `8589` |
 
 ---
 
@@ -471,7 +473,7 @@ services:
 docker compose up -d
 ```
 
-Ports already taken by the stack: 80 (home page), 8096, 7878, 8989, 6767, 9696, 9091, 8191, 51413, 8585 (with Ohara), 8586 and 8587 (with Kirby). `restart: unless-stopped` brings the app back after a reboot or after the [watchdog](#watchdog) restarts Docker, and the watchdog reports it on Discord if it stays stopped, like any container of a Compose project.
+Ports already taken by the stack: 80 (home page), 8096, 7878, 8989, 6767, 9696, 9091, 8191, 51413, 8585 (with Ohara), 8586 and 8587 (with Kirby), 8589 (with Portkey). `restart: unless-stopped` brings the app back after a reboot or after the [watchdog](#watchdog) restarts Docker, and the watchdog reports it on Discord if it stays stopped, like any container of a Compose project.
 
 ### 2. Give it the hub's look
 
@@ -552,6 +554,18 @@ TUNNEL_HASH='<hash>'
 ```
 
 `docker logs ohara-tunnel` shows the address of the day.
+
+## 🔗 Film Links (optional)
+
+Portkey makes a link that downloads a film of the library from anywhere, to send to a friend or to open on a phone away from home, with no Jellyfin account. Its page, `http://<pi>:8589`, answers on the home network only (and ZeroTier): search a film, pick how long the link lasts (6 hours, 1 day, 2 days or a week), **Créer un lien**, then **Copier**. The page also lists the links still alive, how many times each film was downloaded, and **Retirer** withdraws a link at once.
+
+The link opens a small page with the film's name, size and expiry, a button that downloads the video, and its subtitles when the folder has some. A download cut halfway resumes where it stopped. The link goes through a Cloudflare quick tunnel (an address on `trycloudflare.com`, no account nor domain needed) to Portkey's public door, which is never published on the Pi and answers only `/d/<token>` of the links still alive; anything else is a 404. A token is 32 random characters: it cannot be guessed, but whoever has the link has the film until it expires.
+
+The tunnel's address changes when it restarts (an update, a reboot of the Pi): a link already sent stops working then, and the page shows it again under the new address. Switch it on in `.env`:
+
+```bash
+COMPOSE_FILE=...:docker-compose.portkey.yml
+```
 
 ## 🎮 Video Games (optional)
 

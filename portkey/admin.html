@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Portkey</title>
+<style>
+  body { margin: 0; background: #0e1116; color: #e8e6e3; font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 52rem; margin: 0 auto; padding: 1.5rem; }
+  h1 { margin: 0 0 .2rem; font-size: 1.5rem; }
+  h2 { font-size: 1.05rem; margin: 2rem 0 .6rem; color: #9aa3ad; }
+  .note { color: #9aa3ad; margin: 0 0 1rem; }
+  .warn { color: #e07b4f; }
+  input, select, button { font: inherit; color: inherit; background: #1a1f27; border: 1px solid #2c333d; border-radius: .4rem; padding: .45rem .7rem; }
+  button { cursor: pointer; background: #e0b84f; color: #14110a; border: 0; font-weight: 600; }
+  button.ghost { background: transparent; color: #9aa3ad; border: 1px solid #2c333d; font-weight: 400; }
+  .bar { display: flex; gap: .5rem; flex-wrap: wrap; }
+  .bar input { flex: 1; min-width: 12rem; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { display: flex; align-items: center; gap: .6rem; padding: .5rem .2rem; border-bottom: 1px solid #1d232b; }
+  li .name { flex: 1; }
+  li .meta { color: #9aa3ad; font-size: .9em; }
+  .films { max-height: 26rem; overflow-y: auto; }
+  .url { width: 100%; margin-top: .3rem; font-size: .85em; }
+  .link { display: block; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Portkey</h1>
+  <p class="note">Un lien pour télécharger un film depuis n'importe où, sans compte Jellyfin.</p>
+  <p class="note" id="tunnel"></p>
+
+  <h2>Liens en cours</h2>
+  <ul id="links"></ul>
+
+  <h2>Nouveau lien</h2>
+  <div class="bar">
+    <input id="search" placeholder="Chercher un film…" autocomplete="off">
+    <select id="hours"></select>
+  </div>
+  <ul class="films" id="films"></ul>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, text, cls) => {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+};
+const size = (b) => (b / 1024 ** 3).toFixed(1).replace(".", ",") + " Go";
+const lasts = (h) => (h % 24 ? h + " h" : h === 24 ? "1 jour" : h / 24 + " jours");
+const until = (s) => new Date(s * 1000).toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+let films = [];
+let base = "";
+
+async function refresh() {
+  const s = await (await fetch("/api/links")).json();
+  base = s.address;
+  $("tunnel").textContent = base ? "Tunnel ouvert : " + base : "Le tunnel n'a pas encore d'adresse, les liens viendront dans un instant.";
+  $("tunnel").className = base ? "note" : "note warn";
+  if (!$("hours").options.length) {
+    for (const h of s.hours) $("hours").append(new Option("valable " + lasts(h), h, h === 48, h === 48));
+  }
+  const list = $("links");
+  list.replaceChildren();
+  if (!s.links.length) list.append(el("li", "Aucun lien en cours.", "meta"));
+  for (const l of s.links) list.append(linkRow(l));
+}
+
+function linkRow(l) {
+  const li = el("li");
+  const box = el("div", undefined, "name");
+  box.append(el("span", l.film, "link"));
+  box.append(el("span", "jusqu'au " + until(l.expires) + " · " + l.downloads + " téléchargement" + (l.downloads > 1 ? "s" : ""), "meta"));
+  const url = el("input", undefined, "url");
+  url.readOnly = true;
+  url.value = base ? base + "/d/" + l.token : "(en attente du tunnel)";
+  url.onclick = () => url.select();
+  box.append(url);
+  const copy = el("button", "Copier");
+  copy.onclick = async () => {
+    await navigator.clipboard.writeText(url.value).catch(() => url.select());
+    copy.textContent = "Copié";
+    setTimeout(() => (copy.textContent = "Copier"), 1500);
+  };
+  const drop = el("button", "Retirer", "ghost");
+  drop.onclick = async () => {
+    await fetch("/api/links/" + l.token, { method: "DELETE" });
+    refresh();
+  };
+  li.append(box, copy, drop);
+  return li;
+}
+
+function showFilms() {
+  const q = $("search").value.trim().toLowerCase();
+  const list = $("films");
+  list.replaceChildren();
+  for (const f of films.filter((f) => f.name.toLowerCase().includes(q))) {
+    const li = el("li");
+    li.append(el("span", f.name, "name"), el("span", size(f.size), "meta"));
+    const make = el("button", "Créer un lien");
+    make.onclick = async () => {
+      make.disabled = true;
+      await fetch("/api/links", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ film: f.name, hours: Number($("hours").value) }),
+      });
+      make.disabled = false;
+      await refresh();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+    li.append(make);
+    list.append(li);
+  }
+}
+
+$("search").oninput = showFilms;
+(async () => {
+  await refresh();
+  films = await (await fetch("/api/films")).json();
+  showFilms();
+  setInterval(refresh, 15000);
+})();
+</script>
+</body>
+</html>

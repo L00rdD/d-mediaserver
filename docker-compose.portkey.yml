@@ -1,0 +1,34 @@
+# Optional: Portkey, a link to download a film of the library from anywhere, to send to
+# anyone (no Jellyfin account). The page on port 8589 (home network only) lists the
+# films: pick one and how long the link lasts (6 h to a week), copy the link, withdraw it
+# when you like. The link leads, through a Cloudflare quick tunnel (an address on
+# trycloudflare.com, no account nor domain needed), to Portkey's public door, which
+# answers only the links still alive (see portkey/portkey.py).
+# The tunnel's address changes when the tunnel restarts: the page shows the links
+# under the new one.
+# Switch it on in .env:
+#   COMPOSE_FILE=...:docker-compose.portkey.yml
+services:
+  portkey:
+    image: python:3-alpine
+    container_name: portkey
+    init: true
+    user: ${PUID:-1000}:${PGID:-1000}
+    command: ["python", "-u", "/app/portkey.py"]
+    environment:
+      - TZ=${TZ:-Europe/Paris}
+    ports:
+      - 8589:8589 # the admin page; the public door (8590) stays inside Docker's network
+    volumes:
+      - ./portkey:/app:ro
+      - ${DATA_ROOT:-/mnt/storage}/movies:/data/movies:ro
+      - ./config/portkey:/state
+    restart: unless-stopped
+
+  portkey-tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: portkey-tunnel
+    command: tunnel --no-autoupdate --metrics 0.0.0.0:2000 --url http://portkey:8590
+    depends_on:
+      - portkey
+    restart: unless-stopped
