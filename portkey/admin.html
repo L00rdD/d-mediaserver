@@ -4,118 +4,228 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Portkey</title>
+<link rel="icon" href="/static/portkey.svg">
+<!-- the hub's look (Reactor, Cyberpunk or Hogwarts), see home/site/theme/README.md -->
+<script>document.write(`<link rel="stylesheet" href="//${location.hostname}/theme/theme.css"><script src="//${location.hostname}/theme/theme.js"><\/script>`)</script>
 <style>
-  body { margin: 0; background: #0e1116; color: #e8e6e3; font: 15px/1.5 system-ui, sans-serif; }
-  main { max-width: 52rem; margin: 0 auto; padding: 1.5rem; }
-  h1 { margin: 0 0 .2rem; font-size: 1.5rem; }
-  h2 { font-size: 1.05rem; margin: 2rem 0 .6rem; color: #9aa3ad; }
-  .note { color: #9aa3ad; margin: 0 0 1rem; }
-  .warn { color: #e07b4f; }
-  input, select, button { font: inherit; color: inherit; background: #1a1f27; border: 1px solid #2c333d; border-radius: .4rem; padding: .45rem .7rem; }
-  button { cursor: pointer; background: #e0b84f; color: #14110a; border: 0; font-weight: 600; }
-  button.ghost { background: transparent; color: #9aa3ad; border: 1px solid #2c333d; font-weight: 400; }
-  .bar { display: flex; gap: .5rem; flex-wrap: wrap; }
-  .bar input { flex: 1; min-width: 12rem; }
-  ul { list-style: none; padding: 0; margin: 0; }
-  li { display: flex; align-items: center; gap: .6rem; padding: .5rem .2rem; border-bottom: 1px solid #1d232b; }
-  li .name { flex: 1; }
-  li .meta { color: #9aa3ad; font-size: .9em; }
-  .films { max-height: 26rem; overflow-y: auto; }
-  .url { width: 100%; margin-top: .3rem; font-size: .85em; }
-  .link { display: block; }
+  :root {
+    --bg: var(--t-bg, #0b1030);
+    --text: var(--t-text, #efe6d2);
+    --muted: var(--t-muted, #a49fc9);
+    --accent: var(--t-accent, #dcb76e);
+    --line: var(--t-line, rgba(220, 183, 110, 0.3));
+    --surface: var(--t-surface, rgba(20, 26, 64, 0.7));
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 var(--t-font-body, Georgia, serif); }
+  main { position: relative; z-index: 1; max-width: 72rem; margin: 0 auto; padding: 1.5rem 1.2rem 4rem; }
+
+  .top { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin: 0.5rem 0 1.8rem; }
+  .top img { width: 3.2rem; height: 3.2rem; }
+  .top h1 { margin: 0; font-size: 2rem; line-height: 1; }
+  .top p { margin: 0.3rem 0 0; color: var(--muted); }
+  .top .tunnel { margin-left: auto; }
+
+  h2 { margin: 2.2rem 0 1rem; font-size: 1.15rem; }
+
+  /* links on their way */
+  .links { display: grid; gap: 0.8rem; }
+  .link { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr) auto; gap: 0.6rem 1rem; align-items: center; padding: 0.8rem 1rem; }
+  .link img { width: 3.4rem; aspect-ratio: 2 / 3; object-fit: cover; grid-row: span 2; border-radius: 2px; background: var(--surface); }
+  .link .what b { display: block; font-size: 1.1rem; }
+  .link .what span { color: var(--muted); font-size: 0.95rem; }
+  .link .acts { display: flex; gap: 0.5rem; }
+  .link input { grid-column: 2 / -1; width: 100%; font: 0.85rem/1.4 var(--t-font-mono, monospace); color: var(--text); background: transparent; border: 1px solid var(--line); padding: 0.4rem 0.6rem; }
+  .empty { color: var(--muted); margin: 0; }
+
+  /* picking a film */
+  .pick { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; margin-bottom: 1.2rem; }
+  .pick input { flex: 1 1 16rem; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line); padding: 0.55rem 0.8rem; }
+  .pick input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .lasts { display: flex; gap: 0.3rem; flex-wrap: wrap; }
+  .lasts .t-btn, .acts .t-btn { cursor: pointer; font: inherit; }
+
+  .films { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 1.4rem 1rem; list-style: none; margin: 0; padding: 0; }
+  .film { all: unset; cursor: pointer; display: block; width: 100%; }
+  .film img { display: block; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; background: var(--surface); border: 1px solid var(--line); transition: border-color 0.2s, transform 0.2s; }
+  .film img.boot { object-fit: contain; padding: 22%; }
+  .film b { display: block; margin-top: 0.45rem; font-size: 0.98rem; line-height: 1.25; }
+  .film span { color: var(--muted); font-size: 0.88rem; }
+  .film:hover img, .film:focus-visible img { border-color: var(--accent); transform: translateY(-3px); }
+  .film:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+  .film[aria-busy="true"] { opacity: 0.5; cursor: progress; }
+
+  .toast { position: fixed; left: 50%; bottom: 1.5rem; translate: -50% 0; z-index: 5; padding: 0.7rem 1.2rem; }
+
+  @media (max-width: 40rem) {
+    .link { grid-template-columns: 3rem minmax(0, 1fr); }
+    .link .acts { grid-column: 1 / -1; }
+    .top .tunnel { margin-left: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { .film img { transition: none; } }
 </style>
 </head>
-<body>
+<body class="t-app" data-t-name="Portkey">
 <main>
-  <h1>Portkey</h1>
-  <p class="note">Un lien pour télécharger un film depuis n'importe où, sans compte Jellyfin.</p>
-  <p class="note" id="tunnel"></p>
+  <div class="top">
+    <img src="/static/portkey.svg" alt="">
+    <div>
+      <h1 class="t-title">Portkey</h1>
+      <p>Un film de la bibliothèque, téléchargeable depuis n'importe où, le temps que tu choisis.</p>
+    </div>
+    <span class="t-badge tunnel" id="tunnel">…</span>
+  </div>
 
-  <h2>Liens en cours</h2>
-  <ul id="links"></ul>
+  <h2 class="t-heading">Liens en cours</h2>
+  <div class="links" id="links"></div>
 
-  <h2>Nouveau lien</h2>
-  <div class="bar">
-    <input id="search" placeholder="Chercher un film…" autocomplete="off">
-    <select id="hours"></select>
+  <h2 class="t-heading">Envoyer un film</h2>
+  <div class="pick">
+    <input id="search" type="search" placeholder="Chercher un film" autocomplete="off" aria-label="Chercher un film">
+    <div class="lasts" id="lasts" role="radiogroup" aria-label="Durée du lien"></div>
   </div>
   <ul class="films" id="films"></ul>
 </main>
+<div class="toast t-panel" id="toast" role="status" hidden></div>
 <script>
 const $ = (id) => document.getElementById(id);
-const el = (tag, text, cls) => {
+const el = (tag, cls, text) => {
   const e = document.createElement(tag);
-  if (text !== undefined) e.textContent = text;
   if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
   return e;
 };
-const size = (b) => (b / 1024 ** 3).toFixed(1).replace(".", ",") + " Go";
-const lasts = (h) => (h % 24 ? h + " h" : h === 24 ? "1 jour" : h / 24 + " jours");
-const until = (s) => new Date(s * 1000).toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const lasts = (h) => (h % 24 ? h + " h" : h === 24 ? "1 jour" : h === 168 ? "1 semaine" : h / 24 + " jours");
+const left = (s) => {
+  const m = Math.max(0, Math.round((s * 1000 - Date.now()) / 60000));
+  if (m < 60) return m + " min";
+  if (m < 1440) return Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0");
+  const d = Math.floor(m / 1440);
+  return d + (d > 1 ? " jours " : " jour ") + Math.floor((m % 1440) / 60) + " h";
+};
+const poster = (img, film) => {
+  img.src = "/poster/" + encodeURIComponent(film);
+  img.alt = "";
+  img.loading = "lazy";
+  img.addEventListener("error", () => { img.src = "/static/portkey.svg"; img.classList.add("boot"); }, { once: true });
+  return img;
+};
 let films = [];
 let base = "";
+let hours = 48;
 
-async function refresh() {
-  const s = await (await fetch("/api/links")).json();
-  base = s.address;
-  $("tunnel").textContent = base ? "Tunnel ouvert : " + base : "Le tunnel n'a pas encore d'adresse, les liens viendront dans un instant.";
-  $("tunnel").className = base ? "note" : "note warn";
-  if (!$("hours").options.length) {
-    for (const h of s.hours) $("hours").append(new Option("valable " + lasts(h), h, h === 48, h === 48));
-  }
-  const list = $("links");
-  list.replaceChildren();
-  if (!s.links.length) list.append(el("li", "Aucun lien en cours.", "meta"));
-  for (const l of s.links) list.append(linkRow(l));
+// http on the home network: the clipboard API is not there, the old way still works
+function copy(text, field) {
+  if (navigator.clipboard && isSecureContext) return navigator.clipboard.writeText(text).then(() => true, () => false);
+  field.select();
+  return Promise.resolve(document.execCommand("copy"));
 }
 
-function linkRow(l) {
-  const li = el("li");
-  const box = el("div", undefined, "name");
-  box.append(el("span", l.film, "link"));
-  box.append(el("span", "jusqu'au " + until(l.expires) + " · " + l.downloads + " téléchargement" + (l.downloads > 1 ? "s" : ""), "meta"));
-  const url = el("input", undefined, "url");
+function toast(text) {
+  const t = $("toast");
+  t.textContent = text;
+  t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (t.hidden = true), 2600);
+}
+
+function magic(target) {
+  if (!window.Magic || !Magic.running) return;
+  const r = target.getBoundingClientRect();
+  Magic.circle(r.left + r.width / 2, r.top + r.height / 2, { r: r.width * 0.8, color: "blue" });
+  Magic.burst(r.left + r.width / 2, r.top + r.height / 2, "gold");
+}
+
+async function refresh(fresh) {
+  const s = await (await fetch("/api/links")).json();
+  base = s.address;
+  $("tunnel").textContent = base ? "Tunnel ouvert" : "Tunnel en route";
+  $("tunnel").title = base || "Le tunnel cherche son adresse, les liens apparaîtront dans un instant.";
+  if (!$("lasts").children.length) durations(s.hours);
+  const list = $("links");
+  list.replaceChildren();
+  if (!s.links.length) list.append(el("p", "empty", "Aucun lien en cours. Choisis un film plus bas pour en créer un."));
+  for (const l of s.links) list.append(linkRow(l, l.token === fresh));
+}
+
+function durations(all) {
+  for (const h of all) {
+    const b = el("button", "t-btn", lasts(h));
+    b.type = "button";
+    b.setAttribute("role", "radio");
+    b.onclick = () => {
+      hours = h;
+      for (const o of $("lasts").children) {
+        const on = o === b;
+        o.classList.toggle("t-main", on);
+        o.setAttribute("aria-checked", on);
+      }
+    };
+    $("lasts").append(b);
+    if (h === hours) b.click();
+  }
+}
+
+function linkRow(l, fresh) {
+  const row = el("div", "link t-panel" + (fresh ? " t-main" : ""));
+  const what = el("div", "what");
+  const n = l.downloads;
+  what.append(el("b", "", l.film), el("span", "", `encore ${left(l.expires)}, ${n ? n + " téléchargement" + (n > 1 ? "s" : "") : "pas encore téléchargé"}`));
+  const url = el("input");
   url.readOnly = true;
-  url.value = base ? base + "/d/" + l.token : "(en attente du tunnel)";
-  url.onclick = () => url.select();
-  box.append(url);
-  const copy = el("button", "Copier");
-  copy.onclick = async () => {
-    await navigator.clipboard.writeText(url.value).catch(() => url.select());
-    copy.textContent = "Copié";
-    setTimeout(() => (copy.textContent = "Copier"), 1500);
-  };
-  const drop = el("button", "Retirer", "ghost");
+  url.value = base ? base + "/d/" + l.token : "Le lien arrive avec le tunnel…";
+  url.setAttribute("aria-label", "Lien de " + l.film);
+  url.onfocus = () => url.select();
+  const acts = el("div", "acts");
+  const take = el("button", "t-btn t-main", "Copier le lien");
+  take.type = "button";
+  take.disabled = !base;
+  take.onclick = async () => toast((await copy(url.value, url)) ? "Lien copié" : "Sélectionne le lien et copie-le");
+  const drop = el("button", "t-btn", "Retirer");
+  drop.type = "button";
   drop.onclick = async () => {
     await fetch("/api/links/" + l.token, { method: "DELETE" });
+    toast("Lien retiré : il ne mène plus nulle part");
     refresh();
   };
-  li.append(box, copy, drop);
-  return li;
+  acts.append(take, drop);
+  row.append(poster(el("img"), l.film), what, acts, url);
+  return row;
 }
 
 function showFilms() {
   const q = $("search").value.trim().toLowerCase();
   const list = $("films");
   list.replaceChildren();
-  for (const f of films.filter((f) => f.name.toLowerCase().includes(q))) {
+  for (const f of films.filter((f) => (f.title + " " + f.name).toLowerCase().includes(q))) {
+    const b = el("button", "film");
+    b.type = "button";
+    b.title = "Créer un lien pour " + f.title;
+    b.append(poster(el("img"), f.name), el("b", "", f.title), el("span", "", [f.year, (f.size / 1024 ** 3).toFixed(1).replace(".", ",") + " Go"].filter(Boolean).join(", ")));
+    b.onclick = () => make(f, b);
     const li = el("li");
-    li.append(el("span", f.name, "name"), el("span", size(f.size), "meta"));
-    const make = el("button", "Créer un lien");
-    make.onclick = async () => {
-      make.disabled = true;
-      await fetch("/api/links", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ film: f.name, hours: Number($("hours").value) }),
-      });
-      make.disabled = false;
-      await refresh();
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    };
-    li.append(make);
+    li.append(b);
     list.append(li);
   }
+  if (!list.children.length) list.append(el("li", "empty", q ? "Aucun film ne correspond." : "La bibliothèque est vide."));
+}
+
+async function make(f, b) {
+  b.setAttribute("aria-busy", "true");
+  magic(b);
+  const r = await fetch("/api/links", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ film: f.name, hours }),
+  });
+  b.removeAttribute("aria-busy");
+  if (!r.ok) return toast("Le lien n'a pas pu être créé : " + ((await r.json()).error || r.status));
+  const { token } = await r.json();
+  await refresh(token);
+  const row = $("links").querySelector(".t-main input");
+  if (row && base) toast((await copy(row.value, row)) ? `Lien de ${f.title} copié, valable ${lasts(hours)}` : "Lien créé");
+  else toast("Lien créé");
+  window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 }
 
 $("search").oninput = showFilms;
@@ -123,7 +233,7 @@ $("search").oninput = showFilms;
   await refresh();
   films = await (await fetch("/api/films")).json();
   showFilms();
-  setInterval(refresh, 15000);
+  setInterval(() => { if (!document.activeElement || document.activeElement.tagName !== "INPUT") refresh(); }, 30000);
 })();
 </script>
 </body>

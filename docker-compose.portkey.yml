@@ -1,5 +1,5 @@
 # Optional: Portkey, a link to download a film of the library from anywhere, to send to
-# anyone (no Jellyfin account). The page on port 8589 (home network only) lists the
+# anyone (no Jellyfin account), with a card on the home page. The page on port 8589 (home network only) lists the
 # films: pick one and how long the link lasts (6 h to a week), copy the link, withdraw it
 # when you like. The link leads, through a Cloudflare quick tunnel (an address on
 # trycloudflare.com, no account nor domain needed), to Portkey's public door, which
@@ -23,6 +23,10 @@ services:
       - ./portkey:/app:ro
       - ${DATA_ROOT:-/mnt/storage}/movies:/data/movies:ro
       - ./config/portkey:/state
+      # Radarr's API key, for the films' titles, summaries and posters
+      - ./config/radarr/config.xml:/config/radarr/config.xml:ro
+      # the hub kit's fonts, for the page the links open
+      - ./home/site/theme/fonts:/theme/fonts:ro
     restart: unless-stopped
 
   portkey-tunnel:

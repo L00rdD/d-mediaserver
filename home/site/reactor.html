@@ -260,6 +260,7 @@
         "kp kp kp"
         "mg mg mg"
         "kb kb kb"
+        "po po po"
         "bf bf bf"
         "er er er"
         "cb cb cb"
@@ -571,6 +572,9 @@
     /* Kirby card: hidden until the Switch games library answers on port 8587 (see kirby.js) */
     .kirby { grid-area: kb; animation-delay: 0.8s; }
     .kirby dd { font-variant-numeric: tabular-nums; }
+    /* Portkey card: hidden until the film links answer on port 8589 (see portkey.js) */
+    .portkey { grid-area: po; animation-delay: 0.9s; }
+    .portkey dd { font-variant-numeric: tabular-nums; }
     /* Bifrost card: hidden until bifrost answers on :8582 (see bifrost.js) */
     .errol { grid-area: er; animation-delay: 0.8s; }
     .bifrost { grid-area: bf; animation-delay: 0.75s; }
@@ -648,6 +652,7 @@
           "kp kp"
           "mg mg"
           "kb kb"
+          "po po"
           "bf bf"
           "er er"
           "cb cb"
@@ -665,7 +670,7 @@
       .search button { flex: 1; padding: 0 6px; letter-spacing: 0.1em; white-space: nowrap; }
       main {
         grid-template-columns: minmax(0, 1fr);
-        grid-template-areas: "search" "reactor" "p1" "p2" "p3" "p4" "sto" "qt" "bot" "mand" "kp" "mg" "kb" "bf" "er" "cb" "pr";
+        grid-template-areas: "search" "reactor" "p1" "p2" "p3" "p4" "sto" "qt" "bot" "mand" "kp" "mg" "kb" "po" "bf" "er" "cb" "pr";
       }
       h1 { font-size: 1.1rem; }
       .jarvis { align-items: flex-start; flex-wrap: wrap; gap: 8px 12px; }
@@ -852,6 +857,17 @@
       <span class="tag bot-foot"><span>Video games</span><span class="bot-more">Play :8587 →</span></span>
     </a>
 
+    <a class="panel bot portkey" id="portkey" href="http://{{$host}}:8589" target="_blank" rel="noopener" hidden aria-label="Portkey, send a link to download a film">
+      <span class="tag"><i>15</i> <span class="app-name">// <img class="app-logo" src="http://{{$host}}:8589/static/portkey.svg" alt="" width="22" height="22">Portkey</span> <span data-pk="state"></span></span>
+      <dl class="bot-stats">
+        <div><dt>Links</dt><dd data-pk="links">–</dd></div>
+        <div><dt>Downloads</dt><dd data-pk="downloads">–</dd></div>
+        <div><dt>Films</dt><dd data-pk="films">–</dd></div>
+      </dl>
+      <ul class="ss-list" data-pk="list"></ul>
+      <span class="tag bot-foot"><span>Film links</span><span class="bot-more">Send :8589 →</span></span>
+    </a>
+
     <div class="panel bot bifrost" id="bifrost" hidden>
       <a class="bf-open" href="http://{{$host}}:8582" target="_blank" rel="noopener" aria-label="Bifrost, open its dashboard"></a>
       <span class="tag"><i>08</i> // Bifrost <span data-bf="state"></span></span>
@@ -914,6 +930,7 @@
         if (shown("printer")) l.push(`The printer reports ${text('[data-pr="state"]')}, ${text('[data-pr="pct"]')} done.`);
         if (shown("ohara")) l.push(`The Ohara library holds ${text('[data-oh="state"]')}, ${text('[data-oh="volumes"]')} volumes.`);
         if (shown("kirby")) l.push(`Kirby has swallowed ${text('[data-kb="state"]')} so far.`);
+        if (shown("portkey")) l.push(`Portkey holds ${text('[data-pk="state"]')} to the library.`);
         if (shown("kpiece")) l.push(`One Piece chapter ${text('[data-kp="next"]')} lands in ${text('[data-kp="timer"]')}.`);
         l.push("Type a title above and I will find it.", "Transmission stays behind the VPN, as instructed.", "Uplink {{$host}} is stable.");
         return l;
@@ -941,6 +958,7 @@
   <script src="/kpiece.js" defer></script>
   <script src="/ohara.js" defer></script>
   <script src="/kirby.js" defer></script>
+  <script src="/portkey.js" defer></script>
   <script src="/bifrost.js" defer></script>
   <script src="/services.js" defer></script>
   <script src="/errol.js" defer></script>

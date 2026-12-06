@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b1030">
+<title>{{title}}</title>
+<link rel="icon" href="/static/portkey.svg">
+<style>
+  @font-face { font-family: "Cinzel"; src: url(/static/cinzel.woff2) format("woff2"); font-weight: 400 900; font-display: swap; }
+  @font-face { font-family: "Cormorant Garamond"; src: url(/static/cormorant-garamond.woff2) format("woff2"); font-weight: 300 700; font-display: swap; }
+  @font-face { font-family: "Cormorant Garamond"; font-style: italic; src: url(/static/cormorant-garamond-italic.woff2) format("woff2"); font-weight: 300 700; font-display: swap; }
+
+  :root {
+    --ink: #0b1030;      /* the night the Portkey hangs in */
+    --deep: #05071a;
+    --ancient: #8fdcff;  /* ancient magic, the pull */
+    --gilt: #dcb76e;     /* the frame and the title */
+    --gilt-hi: #f6dfa6;
+    --vellum: #efe6d2;   /* text */
+    --mist: #a49fc9;     /* secondary text */
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    min-height: 100vh;
+    background:
+      radial-gradient(60rem 40rem at 28% 38%, rgba(88, 70, 170, 0.28), transparent 70%),
+      radial-gradient(50rem 36rem at 80% 90%, rgba(40, 120, 160, 0.18), transparent 70%),
+      linear-gradient(180deg, var(--ink), var(--deep));
+    color: var(--vellum);
+    font: 400 1.25rem/1.6 "Cormorant Garamond", Georgia, serif;
+    overflow-x: hidden;
+  }
+  canvas#air { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+
+  main {
+    position: relative; z-index: 1;
+    min-height: 100vh;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    align-content: center;
+    gap: 2.4rem;
+    padding: 3rem 1.4rem 4rem;
+    max-width: 66rem; margin: 0 auto;
+  }
+  @media (min-width: 52rem) {
+    main { grid-template-columns: 24rem minmax(0, 34rem); justify-content: center; align-items: center; gap: 4.5rem; }
+  }
+
+  /* the Portkey: the poster, hanging inside its ring of runes */
+  .key { position: relative; width: min(17rem, 52vw); aspect-ratio: 2 / 3; margin: 4rem 0; }
+  .ring {
+    position: absolute; left: 50%; top: 50%;
+    width: 192%; aspect-ratio: 1; translate: -50% -50%;
+    overflow: visible;
+    animation: turn 90s linear infinite;
+  }
+  .ring circle { fill: none; stroke: var(--gilt); }
+  .ring .runes path { fill: none; stroke: var(--ancient); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 3px var(--ancient)); opacity: 0.85; }
+  .poster {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%; object-fit: cover;
+    border-radius: 3px;
+    outline: 1px solid rgba(220, 183, 110, 0.75);
+    outline-offset: 5px;
+    box-shadow: 0 0 0 1px rgba(5, 7, 26, 0.9), 0 30px 60px -20px rgba(0, 0, 0, 0.8), 0 0 70px -10px rgba(143, 220, 255, 0.35);
+    animation: hang 7s ease-in-out infinite;
+    background: #141a40;
+  }
+  .poster.boot { object-fit: contain; padding: 18%; }
+
+  .words { width: 100%; max-width: 34rem; }
+  h1 {
+    margin: 0;
+    font: 600 clamp(2.1rem, 5.4vw, 3.4rem)/1.08 "Cinzel", serif;
+    letter-spacing: 0.02em;
+    background: linear-gradient(180deg, var(--gilt-hi) 10%, var(--gilt) 55%, #a57d3c 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    text-wrap: balance;
+  }
+  .facts { margin: 0.5rem 0 0; color: var(--mist); font-style: italic; }
+  .overview { margin: 1.3rem 0 0; max-width: 32em; }
+  .overview:empty { display: none; }
+
+  /* the one action: a gilt frame with a diamond at each end */
+  .touch {
+    position: relative; display: inline-flex; align-items: center; justify-content: center;
+    margin-top: 2.2rem; padding: 1rem 2.6rem;
+    font: 600 1.05rem/1 "Cinzel", serif; letter-spacing: 0.08em;
+    color: var(--gilt-hi); text-decoration: none;
+    background: linear-gradient(180deg, rgba(30, 36, 86, 0.9), rgba(12, 15, 44, 0.9));
+    border: 1px solid var(--gilt);
+    box-shadow: inset 0 0 0 3px rgba(11, 16, 48, 0.9), inset 0 0 0 4px rgba(220, 183, 110, 0.35);
+    transition: box-shadow 0.3s, color 0.3s;
+  }
+  .touch::before, .touch::after {
+    content: ""; position: absolute; top: 50%; width: 9px; height: 9px;
+    background: var(--ancient); rotate: 45deg; translate: 0 -50%;
+    box-shadow: 0 0 10px var(--ancient);
+  }
+  .touch::before { left: -5px; }
+  .touch::after { right: -5px; }
+  .touch:hover, .touch:focus-visible {
+    color: #fff; outline: none;
+    box-shadow: inset 0 0 0 3px rgba(11, 16, 48, 0.9), inset 0 0 0 4px rgba(143, 220, 255, 0.6), 0 0 34px -4px rgba(143, 220, 255, 0.55);
+  }
+  .touch:focus-visible { outline: 2px solid var(--ancient); outline-offset: 6px; }
+  .weight { margin: 0.8rem 0 0; color: var(--mist); font-size: 1.05rem; }
+  .until { margin: 1.6rem 0 0; font-size: 1.05rem; color: var(--mist); }
+  .until b { color: var(--vellum); font-weight: 600; }
+  .after { margin: 1.4rem 0 0; padding-left: 1rem; border-left: 2px solid var(--ancient); max-width: 30em; }
+
+  details { margin-top: 1.4rem; font-size: 1.05rem; }
+  summary { cursor: pointer; color: var(--gilt); width: fit-content; }
+  summary:focus-visible { outline: 2px solid var(--ancient); outline-offset: 3px; }
+  .subs { list-style: none; margin: 0.5rem 0 0; padding: 0; }
+  .subs li { overflow-wrap: anywhere; }
+  .subs a { color: var(--vellum); }
+  .subs span { color: var(--mist); }
+
+  @keyframes turn { to { rotate: 360deg; } }
+  @keyframes hang { 50% { translate: 0 -7px; rotate: -0.6deg; } }
+
+  /* touching the Portkey: the ring races, the poster is pulled into the whirl */
+  .away .ring { animation: turn 1.1s cubic-bezier(.5, 0, .2, 1) infinite; }
+  .away .poster { animation: whirl 1.6s cubic-bezier(.6, 0, .3, 1) forwards; }
+  .back .poster { animation: arrive 0.9s cubic-bezier(.2, .8, .3, 1) both; }
+  @keyframes whirl {
+    40% { rotate: -40deg; scale: 0.9; filter: brightness(1.3); }
+    100% { rotate: 720deg; scale: 0.04; filter: brightness(3) blur(6px); opacity: 0; }
+  }
+  @keyframes arrive { from { scale: 1.25; opacity: 0; filter: blur(10px) brightness(2); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ring, .poster, .away .ring, .away .poster, .back .poster { animation: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="air" aria-hidden="true"></canvas>
+<main id="main">
+  <div class="key" id="key">
+    <svg class="ring" viewBox="-100 -100 200 200" aria-hidden="true">
+      <circle r="96" stroke-width="0.5" opacity="0.6"></circle>
+      <circle r="78" stroke-width="0.35" opacity="0.4"></circle>
+      <g class="runes" id="runes"></g>
+    </svg>
+    <img class="poster" id="poster" src="{{poster}}" alt="L'affiche du film">
+  </div>
+
+  <div class="words">
+    <h1>{{title}}</h1>
+    <p class="facts">{{facts}}</p>
+    <p class="overview">{{overview}}</p>
+    <a class="touch" id="touch" href="{{href}}" download>Télécharger le film</a>
+    <p class="weight">{{size}}, un seul fichier {{kind}}</p>
+    <p class="after" id="after" hidden>Le film arrive dans tes téléchargements. Si ça coupe, relance-le depuis le navigateur&nbsp;: il reprendra où il s'était arrêté.</p>
+    <details {{hassubs}}><summary>Sous-titres</summary>{{subs}}</details>
+    <p class="until" id="until" data-until="{{until}}"></p>
+  </div>
+</main>
+<script>
+(() => {
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // until when the link opens, in the reader's own time
+  const until = document.getElementById("until");
+  const end = new Date(Number(until.dataset.until) * 1000);
+  const day = end.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+  const hour = end.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", " h ");
+  until.innerHTML = "Ce lien s'ouvre jusqu'au <b></b>, puis il disparaît.";
+  until.querySelector("b").textContent = `${day} à ${hour}`;
+
+  // a poster Radarr does not have: the old boot stands in
+  const poster = document.getElementById("poster");
+  poster.addEventListener("error", () => {
+    poster.src = "/static/portkey.svg";
+    poster.classList.add("boot");
+  }, { once: true });
+
+  // the ring: runes drawn as strokes, spaced around the circle
+  const glyphs = [
+    "M5 0V16", "M2 0V16M2 2L8 6M2 8L8 12", "M2 0V16M2 2L8 7L2 12", "M2 16L5 0L8 16",
+    "M1 0L9 16M9 0L1 16", "M5 0V16M1 4L5 8L9 4", "M2 0V16M8 0V16M2 4L8 10", "M5 0L9 8L5 16L1 8Z",
+    "M8 0L2 8L8 16", "M2 0V16M2 0L8 4L2 8L8 12L2 16",
+  ];
+  const runes = document.getElementById("runes");
+  const count = 28;
+  for (let i = 0; i < count; i++) {
+    const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    p.setAttribute("d", glyphs[(i * 7) % glyphs.length]);
+    const a = (i / count) * 360;
+    p.setAttribute("transform", `rotate(${a}) translate(-5 -95) scale(0.62)`);
+    runes.append(p);
+  }
+
+  // the air: a few motes rising around the Portkey, a whirl pulling them in when touched
+  const canvas = document.getElementById("air");
+  const ctx = canvas.getContext("2d");
+  const motes = [];
+  let pull = 0, w = 0, h = 0, dpr = 1;
+  const size = () => {
+    dpr = Math.min(devicePixelRatio || 1, 2);
+    w = canvas.width = innerWidth * dpr;
+    h = canvas.height = innerHeight * dpr;
+  };
+  size();
+  addEventListener("resize", size);
+  const centre = () => {
+    const r = poster.getBoundingClientRect();
+    return { x: (r.left + r.width / 2) * dpr, y: (r.top + r.height / 2) * dpr, r: Math.max(r.width, r.height) * 0.9 * dpr };
+  };
+  const spawn = (c, far) => {
+    const a = Math.random() * Math.PI * 2;
+    const d = far ? c.r * (1.4 + Math.random() * 1.6) : c.r * (0.5 + Math.random() * 0.8);
+    motes.push({ x: c.x + Math.cos(a) * d, y: c.y + Math.sin(a) * d, life: 1, gold: Math.random() < 0.55, s: (0.6 + Math.random() * 1.6) * dpr });
+  };
+  const frame = () => {
+    const c = centre();
+    ctx.clearRect(0, 0, w, h);
+    if (motes.length < (pull ? 220 : 40)) spawn(c, pull > 0);
+    for (let i = motes.length - 1; i >= 0; i--) {
+      const m = motes[i];
+      const dx = m.x - c.x, dy = m.y - c.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (pull) {
+        // spiral in: turn around the centre while falling towards it
+        m.x -= (dx / d) * 6 * dpr * pull - (dy / d) * 9 * dpr * pull;
+        m.y -= (dy / d) * 6 * dpr * pull + (dx / d) * 9 * dpr * pull;
+        if (d < 12 * dpr) m.life = 0;
+      } else {
+        m.y -= 0.25 * dpr;
+        m.life -= 0.004;
+      }
+      if (m.life <= 0) { motes.splice(i, 1); continue; }
+      ctx.globalAlpha = Math.min(1, m.life * 1.5) * 0.9;
+      ctx.fillStyle = m.gold ? "#f6dfa6" : "#8fdcff";
+      ctx.shadowColor = ctx.fillStyle;
+      ctx.shadowBlur = 8 * dpr;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    requestAnimationFrame(frame);
+  };
+  if (!calm) requestAnimationFrame(frame);
+
+  // touching the Portkey: the download starts (the link does it), the page plays the whirl
+  const main = document.getElementById("main");
+  const touch = document.getElementById("touch");
+  touch.addEventListener("click", () => {
+    document.getElementById("after").hidden = false;
+    touch.textContent = "Télécharger à nouveau";
+    if (calm) return;
+    main.classList.remove("back");
+    main.classList.add("away");
+    pull = 1;
+    setTimeout(() => {
+      pull = 0;
+      main.classList.replace("away", "back");
+    }, 1700);
+  });
+})();
+</script>
+</body>
+</html>

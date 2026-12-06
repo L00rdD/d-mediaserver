@@ -629,6 +629,8 @@
     .ohara dd { font-variant-numeric: tabular-nums; }
     .kirby { animation-delay: 0.58s; }
     .kirby dd { font-variant-numeric: tabular-nums; }
+    .portkey { animation-delay: 0.6s; }
+    .portkey dd { font-variant-numeric: tabular-nums; }
     /* Anycubic printer card: shown while the printer is on (see printer.js) */
     .printer { animation-delay: 0.6s; }
     .pr-row { display: flex; gap: 18px; align-items: center; }
@@ -897,6 +899,17 @@
       <div class="bot-head bot-foot"><span>Video games</span><span class="bot-more">Play :8587 →</span></div>
     </a>
 
+    <a class="bot portkey" id="portkey" href="http://{{$host}}:8589" target="_blank" rel="noopener" hidden aria-label="Portkey, send a link to download a film">
+      <div class="bot-head"><span>15</span><span class="name"><img class="app-logo" src="http://{{$host}}:8589/static/portkey.svg" alt="" width="32" height="32">Portkey</span><span data-pk="state"></span></div>
+      <dl class="bot-stats">
+        <div><dt>Links</dt><dd data-pk="links">–</dd></div>
+        <div><dt>Downloads</dt><dd data-pk="downloads">–</dd></div>
+        <div><dt>Films</dt><dd data-pk="films">–</dd></div>
+      </dl>
+      <ul class="ss-list" data-pk="list"></ul>
+      <div class="bot-head bot-foot"><span>Film links</span><span class="bot-more">Send :8589 →</span></div>
+    </a>
+
     <div class="bot bifrost" id="bifrost" hidden>
       <a class="bf-open" href="http://{{$host}}:8582" target="_blank" rel="noopener" aria-label="Bifrost, open its dashboard"></a>
       <div class="bot-head"><span>08</span><span class="name">Bifrost</span><span data-bf="state"></span></div>
@@ -963,6 +976,7 @@
   <script src="/kpiece.js" defer></script>
   <script src="/ohara.js" defer></script>
   <script src="/kirby.js" defer></script>
+  <script src="/portkey.js" defer></script>
   <script src="/bifrost.js" defer></script>
   <script src="/services.js" defer></script>
   <script src="/errol.js" defer></script>

@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import portkey  # noqa: E402
 
 FILM = "Avatar (2009)"
+REAL_RADARR_GET = portkey.radarr_get
 
 
 def library(root):
@@ -35,13 +36,27 @@ class Base(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         movies = library(self.tmp.name)
         state = os.path.join(self.tmp.name, "state", "links.json")
-        for name, value in (("MOVIES", movies), ("STATE", state)):
+        self.radarr = {}  # what the fake Radarr answers: {path: bytes}
+        fake = lambda path, key: self.answer(path)  # noqa: E731
+        for name, value in (("MOVIES", movies), ("STATE", state), ("radarr_get", fake),
+                            ("radarr_cache", {"at": 0, "films": {}})):
             patcher = mock.patch.object(portkey, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def answer(self, path):
+        if path not in self.radarr:
+            raise OSError("Radarr is down")
+        return self.radarr[path]
+
+    def radarr_knows_avatar(self):
+        movies = [{"id": 7, "title": "Avatar", "year": 2009, "runtime": 162, "overview": "Pandora <3",
+                   "path": "/data/movies/" + FILM}, {"id": 8, "title": "No path"}]
+        self.radarr["/api/v3/movie"] = json.dumps(movies).encode()
+        self.radarr["/api/v3/mediacover/7/poster-500.jpg"] = b"JPEG"
 
 
 class Library(Base):
@@ -100,6 +115,47 @@ class Links(Base):
             self.assertEqual(portkey.address(), "")
 
 
+class Radarr(Base):
+    def test_films_cached_ten_minutes(self):
+        self.radarr_knows_avatar()
+        self.assertEqual(portkey.radarr_films(now=1000)[FILM]["title"], "Avatar")
+        del self.radarr["/api/v3/movie"]
+        self.assertEqual(portkey.radarr_films(now=1500)[FILM]["id"], 7)  # cached
+        self.assertEqual(portkey.radarr_films(now=2000)[FILM]["id"], 7)  # down: keeps the last
+
+    def test_about_and_poster(self):
+        self.assertEqual(portkey.about(FILM), {"title": "Avatar", "year": 2009})
+        self.assertEqual(portkey.about("Odd name"), {"title": "Odd name", "year": None})
+        self.assertIsNone(portkey.poster(FILM))
+        self.radarr_knows_avatar()
+        portkey.radarr_cache["at"] = 0
+        self.assertEqual(portkey.about(FILM)["overview"], "Pandora <3")
+        self.assertEqual(portkey.poster(FILM), b"JPEG")
+        del self.radarr["/api/v3/mediacover/7/poster-500.jpg"]
+        self.assertIsNone(portkey.poster(FILM))
+
+    def test_key(self):
+        path = os.path.join(self.tmp.name, "config.xml")
+        with open(path, "w") as f:
+            f.write("<Config><ApiKey>abc</ApiKey></Config>")
+        self.assertEqual(portkey.radarr_key(path), "abc")
+        self.assertEqual(portkey.radarr_key(path + ".none"), "")
+        with open(path, "w") as f:
+            f.write("<Config>")
+        self.assertEqual(portkey.radarr_key(path), "")
+
+    def test_get_adds_the_key(self):
+        class Answer(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+        with mock.patch("urllib.request.urlopen", return_value=Answer(b"ok")) as urlopen:
+            self.assertEqual(REAL_RADARR_GET("/x?a=1", "k"), b"ok")
+        self.assertTrue(urlopen.call_args[0][0].endswith("/x?a=1&apikey=k"))
+
+
 class Ranges(unittest.TestCase):
     def test_byte_range(self):
         cases = {
@@ -110,6 +166,11 @@ class Ranges(unittest.TestCase):
         }
         for header, want in cases.items():
             self.assertEqual(portkey.byte_range(header, 10), want, header)
+
+    def test_duration(self):
+        self.assertEqual(portkey.duration(None), "")
+        self.assertEqual(portkey.duration(45), "45 min")
+        self.assertEqual(portkey.duration(162), "2 h 42")
 
     def test_human(self):
         self.assertEqual(portkey.human(512), "512 o")
@@ -143,8 +204,10 @@ class Doors(Base):
         token = portkey.create(FILM, 1)
         code, _, page = self.get(f"{self.public}/d/{token}")
         self.assertEqual(code, 200)
-        self.assertIn(b"Avatar (2009)", page)
+        self.assertIn(b"<h1>Avatar</h1>", page)
+        self.assertIn(b'<p class="facts">2009</p>', page)
         self.assertIn(f"/d/{token}/1".encode(), page)
+        self.assertNotIn(b"{{", page)
         code, headers, data = self.get(f"{self.public}/d/{token}/0")
         self.assertEqual((code, data), (200, b"0123456789"))
         self.assertIn("Avatar.mkv", headers["Content-Disposition"])
@@ -155,6 +218,34 @@ class Doors(Base):
         self.assertEqual(self.get(f"{self.public}/d/{token}/1")[2], b"sub")
         self.assertEqual(self.get(f"{self.public}/d/{token}/2")[0], 404)
         self.assertEqual(self.get(f"{self.public}/d/{token}/0", headers={"Range": "bytes=50-"})[0], 416)
+
+    def test_public_landing_with_radarr(self):
+        self.radarr_knows_avatar()
+        token = portkey.create(FILM, 1)
+        page = self.get(f"{self.public}/d/{token}")[2]
+        self.assertIn(b"2009, 2 h 42", page)
+        self.assertIn(b"Pandora &lt;3", page)
+        self.assertEqual(self.get(f"{self.public}/d/{token}/poster")[1]["Content-Type"], "image/jpeg")
+
+    def test_landing_without_subtitles(self):
+        os.remove(os.path.join(portkey.MOVIES, FILM, "Avatar.fr.srt"))
+        token = portkey.create(FILM, 1)
+        self.assertIn(b"<details hidden>", self.get(f"{self.public}/d/{token}")[2])
+        self.assertEqual(self.get(f"{self.public}/d/{token}/poster")[0], 404)
+
+    def test_static(self):
+        fonts = os.path.join(self.tmp.name, "fonts")
+        os.makedirs(fonts)
+        with open(os.path.join(fonts, "cinzel.woff2"), "wb") as f:
+            f.write(b"font")
+        with mock.patch.dict(portkey.STATIC, {"cinzel.woff2": (fonts, "font/woff2")}):
+            code, headers, data = self.get(self.public + "/static/cinzel.woff2")
+            self.assertEqual((code, data, headers["Content-Type"]), (200, b"font", "font/woff2"))
+            self.assertEqual(self.get(self.public + "/static/cormorant-garamond.woff2")[0], 404)
+            self.assertEqual(self.get(self.admin + "/static/cinzel.woff2")[0], 200)
+        self.assertIn(b"<svg", self.get(self.public + "/static/portkey.svg")[2])
+        for name in ("../portkey.py", "nope.css"):
+            self.assertEqual(self.get(self.public + "/static/" + name)[0], 404)
 
     def test_public_head_does_not_count(self):
         token = portkey.create(FILM, 1)
@@ -172,7 +263,7 @@ class Doors(Base):
     def test_admin(self):
         self.assertIn(b"Portkey", self.get(self.admin + "/")[2])
         films = json.loads(self.get(self.admin + "/api/films")[2])
-        self.assertEqual(films, [{"name": FILM, "size": 10}])
+        self.assertEqual(films, [{"name": FILM, "size": 10, "title": "Avatar", "year": 2009}])
         body = json.dumps({"film": FILM, "hours": 48}).encode()
         code, _, made = self.get(self.admin + "/api/links", "POST", {"Content-Length": str(len(body))}, body)
         self.assertEqual(code, 201)
@@ -181,6 +272,18 @@ class Doors(Base):
             state = json.loads(self.get(self.admin + "/api/links")[2])
         self.assertEqual(state["address"], "https://x.trycloudflare.com")
         self.assertEqual([l["token"] for l in state["links"]], [token])
+        with mock.patch.object(portkey, "address", return_value=""):
+            code, headers, data = self.get(self.admin + "/api/status.json")
+        self.assertEqual(headers["Access-Control-Allow-Origin"], "*")
+        status = json.loads(data)
+        self.assertEqual((status["tunnel"], status["films"], status["downloads"]), (False, 1, 0))
+        self.assertEqual(status["links"][0]["film"], FILM)
+        self.assertNotIn("token", status["links"][0])
+        self.assertNotIn("Access-Control-Allow-Origin", self.get(self.admin + "/api/films")[1])
+        self.assertEqual(self.get(self.admin + "/poster/Avatar%20%282009%29")[0], 404)
+        self.radarr_knows_avatar()
+        portkey.radarr_cache["at"] = 0
+        self.assertEqual(self.get(self.admin + "/poster/Avatar%20%282009%29")[2], b"JPEG")
         self.assertEqual(self.get(f"{self.admin}/api/links/{token}", "DELETE")[0], 200)
         self.assertEqual(self.get(f"{self.admin}/api/links/{token}", "DELETE")[0], 404)
 
