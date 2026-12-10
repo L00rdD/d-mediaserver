@@ -629,6 +629,8 @@
     .ohara dd { font-variant-numeric: tabular-nums; }
     .kirby { animation-delay: 0.58s; }
     .kirby dd { font-variant-numeric: tabular-nums; }
+    .dressrosa { animation-delay: 0.59s; }
+    .dressrosa dd { font-variant-numeric: tabular-nums; }
     .portkey { animation-delay: 0.6s; }
     .portkey dd { font-variant-numeric: tabular-nums; }
     /* Anycubic printer card: shown while the printer is on (see printer.js) */
@@ -899,6 +901,16 @@
       <div class="bot-head bot-foot"><span>Video games</span><span class="bot-more">Play :8587 →</span></div>
     </a>
 
+    <a class="bot dressrosa" id="dressrosa" href="http://{{$host}}:8686" target="_blank" rel="noopener" hidden aria-label="Dressrosa, open the wardrobes">
+      <div class="bot-head"><span>14</span><span class="name"><img class="app-logo" src="http://{{$host}}:8686/web/dressrosa.svg" alt="" width="32" height="32">Dressrosa</span><span data-dr="state"></span></div>
+      <dl class="bot-stats">
+        <div><dt>Wardrobes</dt><dd data-dr="shops">–</dd></div>
+        <div><dt>Garments</dt><dd data-dr="garments">–</dd></div>
+      </dl>
+      <ul class="ss-list" data-dr="list"></ul>
+      <div class="bot-head bot-foot"><span>Wardrobes</span><span class="bot-more">Dress :8686 →</span></div>
+    </a>
+
     <a class="bot portkey" id="portkey" href="http://{{$host}}:8589" target="_blank" rel="noopener" hidden aria-label="Portkey, send a link to download a film">
       <div class="bot-head"><span>15</span><span class="name"><img class="app-logo" src="http://{{$host}}:8589/static/portkey.svg" alt="" width="32" height="32">Portkey</span><span data-pk="state"></span></div>
       <dl class="bot-stats">
@@ -976,6 +988,7 @@
   <script src="/kpiece.js" defer></script>
   <script src="/ohara.js" defer></script>
   <script src="/kirby.js" defer></script>
+  <script src="/dressrosa.js" defer></script>
   <script src="/portkey.js" defer></script>
   <script src="/bifrost.js" defer></script>
   <script src="/services.js" defer></script>
