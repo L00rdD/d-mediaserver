@@ -633,6 +633,8 @@
     .dressrosa dd { font-variant-numeric: tabular-nums; }
     .portkey { animation-delay: 0.6s; }
     .portkey dd { font-variant-numeric: tabular-nums; }
+    .logpose { animation-delay: 0.61s; }
+    .logpose dd { font-variant-numeric: tabular-nums; }
     /* Anycubic printer card: shown while the printer is on (see printer.js) */
     .printer { animation-delay: 0.6s; }
     .pr-row { display: flex; gap: 18px; align-items: center; }
@@ -922,6 +924,17 @@
       <div class="bot-head bot-foot"><span>Film links</span><span class="bot-more">Send :8589 →</span></div>
     </a>
 
+    <a class="bot logpose" id="logpose" href="http://{{$host}}:8590" target="_blank" rel="noopener" hidden aria-label="Log Pose, open the card collection">
+      <div class="bot-head"><span>16</span><span class="name"><img class="app-logo" src="http://{{$host}}:8590/logo.svg" alt="" width="32" height="32">Log Pose</span><span data-lp="state"></span></div>
+      <dl class="bot-stats">
+        <div><dt>Cards</dt><dd data-lp="cards">–</dd></div>
+        <div><dt>Value</dt><dd data-lp="value">–</dd></div>
+        <div><dt>Week</dt><dd data-lp="week">–</dd></div>
+      </dl>
+      <ul class="ss-list" data-lp="list"></ul>
+      <div class="bot-head bot-foot"><span>One Piece cards</span><span class="bot-more">Open :8590 →</span></div>
+    </a>
+
     <div class="bot bifrost" id="bifrost" hidden>
       <a class="bf-open" href="http://{{$host}}:8582" target="_blank" rel="noopener" aria-label="Bifrost, open its dashboard"></a>
       <div class="bot-head"><span>08</span><span class="name">Bifrost</span><span data-bf="state"></span></div>
@@ -990,6 +1003,7 @@
   <script src="/kirby.js" defer></script>
   <script src="/dressrosa.js" defer></script>
   <script src="/portkey.js" defer></script>
+  <script src="/logpose.js" defer></script>
   <script src="/bifrost.js" defer></script>
   <script src="/services.js" defer></script>
   <script src="/errol.js" defer></script>

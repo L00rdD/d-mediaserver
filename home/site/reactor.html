@@ -262,6 +262,7 @@
         "kb kb kb"
         "dr dr dr"
         "po po po"
+        "lp lp lp"
         "bf bf bf"
         "er er er"
         "cb cb cb"
@@ -579,6 +580,9 @@
     /* Portkey card: hidden until the film links answer on port 8589 (see portkey.js) */
     .portkey { grid-area: po; animation-delay: 0.9s; }
     .portkey dd { font-variant-numeric: tabular-nums; }
+    /* Log Pose card: hidden until the card collection answers on port 8590 (see logpose.js) */
+    .logpose { grid-area: lp; animation-delay: 0.95s; }
+    .logpose dd { font-variant-numeric: tabular-nums; }
     /* Bifrost card: hidden until bifrost answers on :8582 (see bifrost.js) */
     .errol { grid-area: er; animation-delay: 0.8s; }
     .bifrost { grid-area: bf; animation-delay: 0.75s; }
@@ -658,6 +662,7 @@
           "kb kb"
           "dr dr"
           "po po"
+          "lp lp"
           "bf bf"
           "er er"
           "cb cb"
@@ -675,7 +680,7 @@
       .search button { flex: 1; padding: 0 6px; letter-spacing: 0.1em; white-space: nowrap; }
       main {
         grid-template-columns: minmax(0, 1fr);
-        grid-template-areas: "search" "reactor" "p1" "p2" "p3" "p4" "sto" "qt" "bot" "mand" "kp" "mg" "kb" "dr" "po" "bf" "er" "cb" "pr";
+        grid-template-areas: "search" "reactor" "p1" "p2" "p3" "p4" "sto" "qt" "bot" "mand" "kp" "mg" "kb" "dr" "po" "lp" "bf" "er" "cb" "pr";
       }
       h1 { font-size: 1.1rem; }
       .jarvis { align-items: flex-start; flex-wrap: wrap; gap: 8px 12px; }
@@ -883,6 +888,17 @@
       <span class="tag bot-foot"><span>Film links</span><span class="bot-more">Send :8589 →</span></span>
     </a>
 
+    <a class="panel bot logpose" id="logpose" href="http://{{$host}}:8590" target="_blank" rel="noopener" hidden aria-label="Log Pose, open the card collection">
+      <span class="tag"><i>16</i> <span class="app-name">// <img class="app-logo" src="http://{{$host}}:8590/logo.svg" alt="" width="22" height="22">Log Pose</span> <span data-lp="state"></span></span>
+      <dl class="bot-stats">
+        <div><dt>Cards</dt><dd data-lp="cards">–</dd></div>
+        <div><dt>Value</dt><dd data-lp="value">–</dd></div>
+        <div><dt>Week</dt><dd data-lp="week">–</dd></div>
+      </dl>
+      <ul class="ss-list" data-lp="list"></ul>
+      <span class="tag bot-foot"><span>One Piece cards</span><span class="bot-more">Open :8590 →</span></span>
+    </a>
+
     <div class="panel bot bifrost" id="bifrost" hidden>
       <a class="bf-open" href="http://{{$host}}:8582" target="_blank" rel="noopener" aria-label="Bifrost, open its dashboard"></a>
       <span class="tag"><i>08</i> // Bifrost <span data-bf="state"></span></span>
@@ -947,6 +963,7 @@
         if (shown("kirby")) l.push(`Kirby has swallowed ${text('[data-kb="state"]')} so far.`);
         if (shown("portkey")) l.push(`Portkey holds ${text('[data-pk="state"]')} to the library.`);
         if (shown("dressrosa")) l.push(`Dressrosa keeps ${text('[data-dr="state"]')} ready to wear.`);
+        if (shown("logpose")) l.push(`The One Piece cards are worth ${text('[data-lp="state"]')} on Cardmarket.`);
         if (shown("kpiece")) l.push(`One Piece chapter ${text('[data-kp="next"]')} lands in ${text('[data-kp="timer"]')}.`);
         l.push("Type a title above and I will find it.", "Transmission stays behind the VPN, as instructed.", "Uplink {{$host}} is stable.");
         return l;
@@ -976,6 +993,7 @@
   <script src="/kirby.js" defer></script>
   <script src="/dressrosa.js" defer></script>
   <script src="/portkey.js" defer></script>
+  <script src="/logpose.js" defer></script>
   <script src="/bifrost.js" defer></script>
   <script src="/services.js" defer></script>
   <script src="/errol.js" defer></script>
