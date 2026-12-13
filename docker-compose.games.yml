@@ -23,10 +23,14 @@ services:
       # the share's address as the console reaches it, shown in Kirby (an IP: the
       # Switch rarely resolves local names); else this host's name, port 8586
       - KIRBY_SHARE_URL=${KIRBY_SHARE_URL:-}
+      # the handheld PC (ROG Ally) games are sent to over SSH: user@host
+      - KIRBY_ALLY=${KIRBY_ALLY:-}
     volumes:
       - ${DATA_ROOT:-/mnt/storage}/games:/games
       # Kirby reads Prowlarr's API key here
       - ./config/prowlarr/config.xml:/config/prowlarr/config.xml:ro
+      # the private key the handheld accepts, as config/kirby/ally_key (ssh-keygen -t ed25519)
+      - ./config/kirby:/config/kirby:ro
     ports:
       - 8587:8587
     restart: unless-stopped
