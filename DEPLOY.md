@@ -126,6 +126,8 @@ Run them from the `mediaserver` folder.
 
 **Moving from another machine:** stop the stack on the old one, copy its whole `config/` folder into the new `mediaserver` folder before step 4, and the apps come back as you left them.
 
+**Building on a computer instead of the device:** a Raspberry Pi takes twenty minutes or more to compile a Rust project and is busy meanwhile. From a Mac with Apple silicon and [Colima](https://github.com/abiosoft/colima) (ARM64 too), `./deploy.sh dressrosa` builds the image there in a minute or two, sends it over SSH (`PI=dpi.local` by default) and restarts the container on the device without building. It knows `dressrosa`, `mandrake`, `draupnir`, `bifrost` (the hub), `ohara` and `kirby`; only the image travels, the device keeps its own `.env`, state and data.
+
 ---
 
 ## 🛡️ Optional: Download Through a VPN
