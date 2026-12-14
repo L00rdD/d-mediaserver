@@ -1,7 +1,7 @@
 """Turn the STLs in stl/ into print-ready copies in stl/print/, already oriented
 for the Anycubic Photon Mono M7 (plate 223 x 126 mm, 230 mm tall).
 
-Trays print rim up, the lid roof down. Each part is tilted on two axes, as
+Trays print rim up, the lid roof up. Each part is tilted on two axes, as
 much as the plate allows up to 15 degrees, so no layer is a whole floor at
 once. The tall stages only fit tilted along the length of the plate: across
 it they lean by a few degrees at most. Open the result in Photon Workshop, add
@@ -21,7 +21,7 @@ MIN_TILT = 10       # along the plate; across it any tilt from 0 is accepted
 
 # part -> flip it upside down first
 PARTS = {"base": False, "riser": False, "hub": False, "compute": False,
-         "disk": False, "lid": True, "screen_clip": False}
+         "disk": False, "lid": False, "screen_clip": False}
 # The first disk print (2026-10-12) tore off its supports at the highest corner:
 # 58 mm up on 1.2 mm trunks, on the rear side where the floor is solid around the
 # cable pass-through (the largest solid area of any layer). So the disk leans
@@ -38,11 +38,18 @@ REAR_DOWN = {"disk", "riser", "hub"}   # tilt across the plate with the rear (+y
 # (the roof and the stack are that tall), so the lid takes the lowest it can get.
 HIGH = 40
 # Parts printed at a set tilt (across, along) instead of the search above. The
-# lid, hollowed on 2026-10-31 (no plate under the roof), leans 25 degrees along
-# the plate: its largest layer drops to about 2,000 mm2, the size of the disk
-# that printed, at the cost of supports up to the eave corner about 90 mm up
-# (coupon_lid.scad tests that corner first). Across the plate it has no room.
-FIXED = {"lid": (0, 25)}
+# lid, hollowed on 2026-10-31 (no plate under the roof), first printed roof
+# down at 25 degrees: on 2026-11-15 the low end of the roof caved in, the fan
+# stack and its fins came out unusable and 30 % of the raft had come off the
+# plate under ~300 ml of supports covering the whole outside of the roof.
+# Roof up at 45 degrees along the plate, every flat face and every wall stands
+# at 45 degrees and holds by itself: supports on visible faces drop from about
+# 18,000 to 200 mm2 (the low end of the eave, the teeth of the low meander band,
+# the end of the ridge, the lip of the stack), none on the stack or its fins,
+# the rest inside the roof and under the plug. The cavity opens towards the
+# plate, so it cannot suck on the film. Largest layer about 1,200 mm2, 149 mm
+# tall (about 3,000 layers).
+FIXED = {"lid": (0, 45)}
 
 here = pathlib.Path(__file__).parent
 src, out = here / "stl", here / "stl" / "print"

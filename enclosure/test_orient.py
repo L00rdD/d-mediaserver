@@ -103,8 +103,8 @@ class Search(unittest.TestCase):
         pts = list({p for t in box(100, 60, 30) for p in t})
         low = orient.hanging(pts, False)
         ax, ay, key, high = orient.fixed_tilt("lid", False, pts, low)
-        self.assertEqual((ax, ay, key), (0, 25, None))
-        self.assertAlmostEqual(high, 100 * math.sin(math.radians(25)), places=4)
+        self.assertEqual((ax, ay, key), (0, 45, None))
+        self.assertAlmostEqual(high, 100 * math.sin(math.radians(45)), places=4)
 
 
 class Main(unittest.TestCase):
@@ -123,7 +123,7 @@ class Main(unittest.TestCase):
             self.assertEqual(lines[0], "base: does not fit on the plate tilted by 10 degrees or more")
             self.assertEqual(sorted(p.name for p in out.iterdir()),
                              sorted(f"{n}.stl" for n in orient.PARTS if n != "base"))
-            self.assertIn("lid: tilted 0 x 25 deg, upside down, ", printed.getvalue())
+            self.assertIn("lid: tilted 0 x 45 deg, 1", printed.getvalue())
             self.assertIn("screen_clip: tilted 15 x 15 deg, 66 x 44 x 44 mm, highest support point 26 mm", printed.getvalue())
             placed = orient.read(Path(out, "riser.stl"))
             lo, hi = orient.bbox([p for t in placed for p in t])

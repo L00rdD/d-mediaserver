@@ -77,12 +77,22 @@ Outer size: 190 × 110 mm over the pipes, about 385 mm tall with two disk stages
   to the plate when it generates supports; do not move it down). The high
   corner printed clean on 2026-10-13, so `orient.py` now tilts every part as far
   as it can while keeping its highest supported point within those 40 mm (42 with
-  the Workshop lift). Only the lid cannot: roof down, the top of its eave stands
-  at least 46 mm up. Since 2026-10-31 it is hollow (no plate under the roof,
-  2 mm walls and roof, 123 ml instead of 193) and leans 25 degrees along the
-  plate, so its largest layer is about 2,000 mm2 like the disk's, with the eave
-  corner about 82 mm up. `stl/print/lid-coupon.stl` (`coupon_lid.scad`, 13 ml)
-  is that corner, held 39 mm up by the same kind of pin: print it first.
+  the Workshop lift). Only the lid cannot. Hollowed on 2026-10-31 (no plate under
+  the roof, 2 mm walls and roof, 123 ml instead of 193), it first printed roof
+  down at 25 degrees: on 2026-11-15 the low end of the roof caved in, the fan
+  stack and its fins came out unusable, and 30 % of the raft had let go under
+  about 300 ml of supports covering the whole outside of the roof. It now
+  prints roof up, leaning 45 degrees along the plate (149 mm tall, about
+  3,000 layers, largest layer about 1,200 mm2): every flat face and every wall
+  then stands at 45 degrees and holds by itself, so supports on visible faces
+  drop from about 18,000 mm2 to about 200 (the low end of the eave, the teeth of
+  the meander band on the low end, the end of the ridge, the lip of the stack
+  top ring) and none land on the stack or its fins. The rest goes inside the
+  roof (its far end is only 28 degrees steep) and under the plug, which is
+  hidden once seated; the far end of the plug hangs 127 mm up. The cavity now
+  opens towards the plate instead of the film, so it cannot act as a suction
+  cup. `stl/print/lid-coupon.stl` (`coupon_lid.scad`, 22 ml) is the front half
+  of the fan stack in that orientation: print it first.
 - `step/`: the same parts as STEP (AP214), real solids for CAD tools rather than
   meshes. Made by `scad2step.py`, which runs OpenSCAD for the 2D profiles and
   [FreeCAD](https://www.freecad.org) for the solids and the export; the header of
@@ -158,7 +168,8 @@ check the plate with a ruler against a light: dished plates are common on the
 M7 line and fail at the centre first. Walls are 2 mm, floors 2.5 mm; the floor
 slots and the floor lattice double as drain holes. The lattice openings are
 about 7 mm triangles, easy to drain and to clean with a brush. The lid prints
-roof down: the stacks, the eave and the fins need supports.
+roof up at 45 degrees: supports inside the roof and under the plug, almost
+none outside.
 
 Print order: the stages that hold the parts first, to check the fit, the roof
 last.
@@ -170,8 +181,8 @@ last.
 | 3 | `compute.stl` (failed 2026-10-14 on the worn film), on "Heavy tower" + manual supports | 0° × 11° | 163 mm | 241 ml | 34 mm |
 | 4 | `base.stl`, same recipe as the compute | 0° × 10° | 166 mm | 252 ml | 31 mm |
 | 5 | `hub.stl` (printed 2026-10-24 on the new film, rough under the floor but in use) | 4° × 11°, rear low | 80 mm | 83 ml | 40 mm |
-| 6 | `lid-coupon.stl` | as the lid | 54 mm | 24 ml | 50 mm |
-| 7 | `lid.stl`, once the coupon is clean, on "Heavy tower" | 0° × 10°, roof down | 73 mm | 193 ml | 50 mm |
+| 6 | `lid-coupon.stl`, the fan stack | as the lid | 73 mm | 22 ml | – |
+| 7 | `lid.stl`, once the coupon is clean, on "Heavy socle" | 0° × 45°, roof up | 149 mm | 123 ml | 127 mm (the plug, hidden) |
 | – | `screen_clip.stl` × 2 | 15° × 13° | 42 mm | 4 ml each | small, any support |
 | – | `riser.stl`, only if a stage lacks height | 6° × 10°, rear low | 77 mm | 57 ml | 40 mm |
 

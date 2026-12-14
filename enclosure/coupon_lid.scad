@@ -1,12 +1,12 @@
-// Test coupon 3: the HIGHEST corner of the print-oriented lid, roof down.
-// Since 2026-10-31 the lid is hollow and leans 25 degrees along the plate
-// (orient.py, FIXED): its corner starts 39 mm above the plate and the top of
-// the eave hangs about 82 mm up, twice the 40 mm the disk coupon proved.
-// Like coupon 2, a 4 mm pin standing on the plate beside it keeps Workshop from
-// dropping the corner to the plate, so the supports are as tall as on the real
-// lid. The pin prints on its own, no supports needed.
-intersection() {
-    import("stl/print/lid.stl");
-    translate([-100, 0, -1]) cube([53, 60, 120]);
+// Test coupon 3: the fan stack of the lid, as the lid now prints (orient.py,
+// FIXED): roof up, leaning 45 degrees along the plate. On 2026-11-15 the lid
+// printed roof down came out with the stack and its fins unusable; here they
+// should stand on their own at 45 degrees, with only a support or two under
+// the lip of the top ring and under the collar ring inside. The coupon is the
+// stack and its collar, cut 39.5 mm around the stack axis, front half only
+// (the tilt is along x, so both halves print alike). About 22 ml.
+rotate([0, 45, 0]) intersection() {
+    import("stl/lid.stl");
+    cylinder(r = 39.5, h = 100, $fn = 96);
+    translate([-50, -50, -1]) cube([100, 51, 102]);
 }
-translate([-60, -10, 0]) cube([4, 4, 10]);
