@@ -21,3 +21,6 @@ __pycache__/
 
 # Garp, its own private repository cloned here
 garp/
+
+# coverage data from the tests
+.coverage

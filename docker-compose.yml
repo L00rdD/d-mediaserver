@@ -190,8 +190,9 @@ services:
       - PUID=${PUID:-1000}
       - PGID=${PGID:-1000}
       - TZ=${TZ:-Europe/Paris}
-    ports:
-      - 8191:8191
+    # No port on the Pi: Prowlarr reaches it at http://flaresolverr:8191 on Compose's
+    # network. Its Chromium is the image with the most known flaws (Trivy, Garp's
+    # weekly audit), and the network has no business talking to it.
     restart: unless-stopped
 
   sonarr:

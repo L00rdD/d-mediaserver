@@ -49,7 +49,7 @@ This environment is powered by the *Arr* suite and Jellyfin:
 | **[Transmission](https://transmissionbt.com/)**| Fast, easy, and free BitTorrent client. | `9091` |
 | **[Bazarr](https://www.bazarr.media/)** | Fetches subtitles matched to each release and re-times them on the audio. | `6767` |
 | **[Prowlarr](https://prowlarr.com/)** | Indexer manager/proxy built to integrate with Sonarr/Radarr. | `9696` |
-| **[FlareSolverr](https://github.com/FlareSolverr/)**| Proxy server to bypass Cloudflare protection for indexers. | `8191` |
+| **[FlareSolverr](https://github.com/FlareSolverr/)**| Proxy server to bypass Cloudflare protection for indexers. | `8191`, inside Docker only |
 | **[Gluetun](https://github.com/qdm12/gluetun)** | Optional VPN client that Transmission goes through (see VPN). | |
 | **Ohara** | Optional manga library: finds volumes through Prowlarr, downloads and reads them (see Anime and Manga). | `8585` |
 | **Kirby** | Optional video games, console by console: catalogues searched through Prowlarr, downloaded by Transmission, installed from the console (see Video Games). | `8587`, `8586` |
@@ -473,7 +473,7 @@ services:
 docker compose up -d
 ```
 
-Ports already taken by the stack: 80 (home page), 8096, 7878, 8989, 6767, 9696, 9091, 8191, 51413, 8585 (with Ohara), 8586 and 8587 (with Kirby), 8589 (with Portkey). `restart: unless-stopped` brings the app back after a reboot or after the [watchdog](#watchdog) restarts Docker, and the watchdog reports it on Discord if it stays stopped, like any container of a Compose project.
+Ports already taken by the stack: 80 (home page), 8096, 7878, 8989, 6767, 9696, 9091, 51413, 8585 (with Ohara), 8586 and 8587 (with Kirby), 8589 (with Portkey). `restart: unless-stopped` brings the app back after a reboot or after the [watchdog](#watchdog) restarts Docker, and the watchdog reports it on Discord if it stays stopped, like any container of a Compose project.
 
 ### 2. Give it the hub's look
 
