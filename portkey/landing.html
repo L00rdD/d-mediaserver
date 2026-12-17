@@ -6,11 +6,11 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0b1030">
 <title>{{title}}</title>
-<link rel="icon" href="/static/portkey.svg">
+<link rel="icon" href="/_portkey/portkey.svg">
 <style>
-  @font-face { font-family: "Cinzel"; src: url(/static/cinzel.woff2) format("woff2"); font-weight: 400 900; font-display: swap; }
-  @font-face { font-family: "Cormorant Garamond"; src: url(/static/cormorant-garamond.woff2) format("woff2"); font-weight: 300 700; font-display: swap; }
-  @font-face { font-family: "Cormorant Garamond"; font-style: italic; src: url(/static/cormorant-garamond-italic.woff2) format("woff2"); font-weight: 300 700; font-display: swap; }
+  @font-face { font-family: "Cinzel"; src: url(/_portkey/cinzel.woff2) format("woff2"); font-weight: 400 900; font-display: swap; }
+  @font-face { font-family: "Cormorant Garamond"; src: url(/_portkey/cormorant-garamond.woff2) format("woff2"); font-weight: 300 700; font-display: swap; }
+  @font-face { font-family: "Cormorant Garamond"; font-style: italic; src: url(/_portkey/cormorant-garamond-italic.woff2) format("woff2"); font-weight: 300 700; font-display: swap; }
 
   :root {
     --ink: #0b1030;      /* the night the Portkey hangs in */
@@ -116,10 +116,12 @@
   details { margin-top: 1.4rem; font-size: 1.05rem; }
   summary { cursor: pointer; color: var(--gilt); width: fit-content; }
   summary:focus-visible { outline: 2px solid var(--ancient); outline-offset: 3px; }
-  .subs { list-style: none; margin: 0.5rem 0 0; padding: 0; }
-  .subs li { overflow-wrap: anywhere; }
-  .subs a { color: var(--vellum); }
-  .subs span { color: var(--mist); }
+  .files { list-style: none; margin: 0.5rem 0 0; padding: 0; max-height: 22rem; overflow-y: auto; }
+  .files li { overflow-wrap: anywhere; }
+  .files li.in { margin-top: 0.7rem; color: var(--gilt); font: 600 0.85rem/1.4 "Cinzel", serif; letter-spacing: 0.06em; }
+  .files li.in:first-child { margin-top: 0; }
+  .files a { color: var(--vellum); }
+  .files span { color: var(--mist); }
 
   @keyframes turn { to { rotate: 360deg; } }
   @keyframes hang { 50% { translate: 0 -7px; rotate: -0.6deg; } }
@@ -148,17 +150,17 @@
       <circle r="78" stroke-width="0.35" opacity="0.4"></circle>
       <g class="runes" id="runes"></g>
     </svg>
-    <img class="poster" id="poster" src="{{poster}}" alt="L'affiche du film">
+    <img class="poster" id="poster" src="{{poster}}" alt="L'affiche">
   </div>
 
   <div class="words">
     <h1>{{title}}</h1>
     <p class="facts">{{facts}}</p>
     <p class="overview">{{overview}}</p>
-    <a class="touch" id="touch" href="{{href}}" download>Télécharger le film</a>
-    <p class="weight">{{size}}, un seul fichier {{kind}}</p>
-    <p class="after" id="after" hidden>Le film arrive dans tes téléchargements. Si ça coupe, relance-le depuis le navigateur&nbsp;: il reprendra où il s'était arrêté.</p>
-    <details {{hassubs}}><summary>Sous-titres</summary>{{subs}}</details>
+    <a class="touch" id="touch" href="{{href}}" download {{all}}>{{button}}</a>
+    <p class="weight">{{weight}}</p>
+    <p class="after" id="after" hidden>{{after}}</p>
+    <details {{hasfiles}} {{open}}><summary>{{label}}</summary>{{files}}</details>
     <p class="until" id="until" data-until="{{until}}"></p>
   </div>
 </main>
@@ -177,7 +179,7 @@
   // a poster Radarr does not have: the old boot stands in
   const poster = document.getElementById("poster");
   poster.addEventListener("error", () => {
-    poster.src = "/static/portkey.svg";
+    poster.src = "/_portkey/portkey.svg";
     poster.classList.add("boot");
   }, { once: true });
 
@@ -251,9 +253,14 @@
   // touching the Portkey: the download starts (the link does it), the page plays the whirl
   const main = document.getElementById("main");
   const touch = document.getElementById("touch");
-  touch.addEventListener("click", () => {
+  touch.addEventListener("click", (e) => {
     document.getElementById("after").hidden = false;
     touch.textContent = "Télécharger à nouveau";
+    // several files: each one in turn, a little apart, so the browser takes them all
+    if (touch.hasAttribute("data-all")) {
+      e.preventDefault();
+      [...document.querySelectorAll(".files a")].forEach((a, i) => setTimeout(() => a.click(), i * 1200));
+    }
     if (calm) return;
     main.classList.remove("back");
     main.classList.add("away");

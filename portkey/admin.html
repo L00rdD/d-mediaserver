@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Portkey</title>
-<link rel="icon" href="/static/portkey.svg">
+<link rel="icon" href="/_portkey/portkey.svg">
 <!-- the hub's look (Reactor, Cyberpunk or Hogwarts), see home/site/theme/README.md -->
 <script>document.write(`<link rel="stylesheet" href="//${location.hostname}/theme/theme.css"><script src="//${location.hostname}/theme/theme.js"><\/script>`)</script>
 <style>
@@ -55,6 +55,20 @@
   .film:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
   .film[aria-busy="true"] { opacity: 0.5; cursor: progress; }
 
+  .kinds { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 1rem; }
+  .kinds .t-btn { cursor: pointer; font: inherit; }
+  .film img.app { object-fit: contain; padding: 28%; aspect-ratio: 1; }
+  .films.apps { grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); }
+  .link img.app { aspect-ratio: 1; object-fit: contain; padding: 0.4rem; }
+
+  dialog { max-width: 30rem; width: calc(100% - 2rem); color: var(--text); background: var(--bg); padding: 1.3rem 1.4rem 1.1rem; }
+  dialog::backdrop { background: rgba(0, 0, 0, 0.7); backdrop-filter: blur(3px); }
+  dialog h3 { margin: 0 0 0.9rem; font-size: 1.1rem; }
+  dialog .choices { display: grid; gap: 0.45rem; max-height: 60vh; overflow-y: auto; }
+  dialog .choices .t-btn { cursor: pointer; font: inherit; text-align: left; display: flex; justify-content: space-between; gap: 1rem; }
+  dialog .choices span { color: var(--muted); white-space: nowrap; }
+  dialog form { margin: 1rem 0 0; text-align: right; }
+
   .toast { position: fixed; left: 50%; bottom: 1.5rem; translate: -50% 0; z-index: 5; padding: 0.7rem 1.2rem; }
 
   @media (max-width: 40rem) {
@@ -68,10 +82,10 @@
 <body class="t-app" data-t-name="Portkey">
 <main>
   <div class="top">
-    <img src="/static/portkey.svg" alt="">
+    <img src="/_portkey/portkey.svg" alt="">
     <div>
       <h1 class="t-title">Portkey</h1>
-      <p>Un film de la bibliothèque, téléchargeable depuis n'importe où, le temps que tu choisis.</p>
+      <p>Un film, une série, un manga, un jeu ou une app du serveur, ouvert depuis n'importe où, le temps que tu choisis.</p>
     </div>
     <span class="t-badge tunnel" id="tunnel">…</span>
   </div>
@@ -79,13 +93,19 @@
   <h2 class="t-heading">Liens en cours</h2>
   <div class="links" id="links"></div>
 
-  <h2 class="t-heading">Envoyer un film</h2>
+  <h2 class="t-heading">Envoyer</h2>
+  <div class="kinds" id="kinds" role="tablist" aria-label="Quoi envoyer"></div>
   <div class="pick">
-    <input id="search" type="search" placeholder="Chercher un film" autocomplete="off" aria-label="Chercher un film">
+    <input id="search" type="search" placeholder="Chercher" autocomplete="off" aria-label="Chercher">
     <div class="lasts" id="lasts" role="radiogroup" aria-label="Durée du lien"></div>
   </div>
   <ul class="films" id="films"></ul>
 </main>
+<dialog class="t-panel" id="parts" aria-labelledby="parts-title">
+  <h3 class="t-heading" id="parts-title"></h3>
+  <div class="choices" id="choices"></div>
+  <form method="dialog"><button class="t-btn">Annuler</button></form>
+</dialog>
 <div class="toast t-panel" id="toast" role="status" hidden></div>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -95,6 +115,11 @@ const el = (tag, cls, text) => {
   if (text !== undefined) e.textContent = text;
   return e;
 };
+const button = (cls, text) => {
+  const b = el("button", cls, text);
+  b.type = "button";
+  return b;
+};
 const lasts = (h) => (h % 24 ? h + " h" : h === 24 ? "1 jour" : h === 168 ? "1 semaine" : h / 24 + " jours");
 const left = (s) => {
   const m = Math.max(0, Math.round((s * 1000 - Date.now()) / 60000));
@@ -103,14 +128,28 @@ const left = (s) => {
   const d = Math.floor(m / 1440);
   return d + (d > 1 ? " jours " : " jour ") + Math.floor((m % 1440) / 60) + " h";
 };
-const poster = (img, film) => {
-  img.src = "/poster/" + encodeURIComponent(film);
+const go = (bytes) => (bytes / 1024 ** 3).toFixed(1).replace(".", ",") + " Go";
+const plural = (n, word) => n + " " + word + (n > 1 ? "s" : "");
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// a title's poster, else the old boot; an app's own icon, else the boot too
+const boot = (img) => img.addEventListener("error", () => { img.src = "/_portkey/portkey.svg"; img.classList.add("boot"); }, { once: true });
+function picture(img, kind, path) {
   img.alt = "";
   img.loading = "lazy";
-  img.addEventListener("error", () => { img.src = "/static/portkey.svg"; img.classList.add("boot"); }, { once: true });
+  boot(img);
+  if (kind === "app") {
+    img.classList.add("app");
+    img.src = "/icon/" + encodeURIComponent(path);
+  } else {
+    img.src = "/poster/" + kind + "/" + path.split("/").map(encodeURIComponent).join("/");
+  }
   return img;
-};
-let films = [];
+}
+
+let kinds = [];       // [{kind, label}]: what the server has, then the apps
+let shown = "";       // the tab open
+const cache = {};     // kind -> its titles, or the apps
 let base = "";
 let hours = 48;
 
@@ -136,6 +175,10 @@ function magic(target) {
   Magic.burst(r.left + r.width / 2, r.top + r.height / 2, "gold");
 }
 
+const labelOf = (kind) => (kinds.find((k) => k.kind === kind) || { label: kind === "app" ? "Apps" : kind }).label;
+// what one link sends, for the list of links
+const ONE = { film: "Film", show: "Série", anime: "Animé", manga: "Manga", game: "Jeu", app: "App" };
+
 async function refresh(fresh) {
   const s = await (await fetch("/api/links")).json();
   base = s.address;
@@ -144,14 +187,13 @@ async function refresh(fresh) {
   if (!$("lasts").children.length) durations(s.hours);
   const list = $("links");
   list.replaceChildren();
-  if (!s.links.length) list.append(el("p", "empty", "Aucun lien en cours. Choisis un film plus bas pour en créer un."));
+  if (!s.links.length) list.append(el("p", "empty", "Aucun lien en cours. Choisis plus bas quoi envoyer."));
   for (const l of s.links) list.append(linkRow(l, l.token === fresh));
 }
 
 function durations(all) {
   for (const h of all) {
-    const b = el("button", "t-btn", lasts(h));
-    b.type = "button";
+    const b = button("t-btn", lasts(h));
     b.setAttribute("role", "radio");
     b.onclick = () => {
       hours = h;
@@ -166,73 +208,138 @@ function durations(all) {
   }
 }
 
+function used(l) {
+  const n = l.downloads;
+  if (l.kind === "app") return n ? "ouvert " + n + " fois" : "pas encore ouvert";
+  return n ? plural(n, "téléchargement") : "pas encore téléchargé";
+}
+
 function linkRow(l, fresh) {
   const row = el("div", "link t-panel" + (fresh ? " t-main" : ""));
   const what = el("div", "what");
-  const n = l.downloads;
-  what.append(el("b", "", l.film), el("span", "", `encore ${left(l.expires)}, ${n ? n + " téléchargement" + (n > 1 ? "s" : "") : "pas encore téléchargé"}`));
+  what.append(el("b", "", l.title), el("span", "", `${ONE[l.kind] || l.kind}, encore ${left(l.expires)}, ${used(l)}`));
   const url = el("input");
   url.readOnly = true;
-  url.value = base ? base + "/d/" + l.token : "Le lien arrive avec le tunnel…";
-  url.setAttribute("aria-label", "Lien de " + l.film);
+  url.value = base ? `${base}/${l.kind === "app" ? "a" : "d"}/${l.token}` : "Le lien arrive avec le tunnel…";
+  url.setAttribute("aria-label", "Lien de " + l.title);
   url.onfocus = () => url.select();
   const acts = el("div", "acts");
-  const take = el("button", "t-btn t-main", "Copier le lien");
-  take.type = "button";
+  const take = button("t-btn t-main", "Copier le lien");
   take.disabled = !base;
   take.onclick = async () => toast((await copy(url.value, url)) ? "Lien copié" : "Sélectionne le lien et copie-le");
-  const drop = el("button", "t-btn", "Retirer");
-  drop.type = "button";
+  const drop = button("t-btn", "Retirer");
   drop.onclick = async () => {
     await fetch("/api/links/" + l.token, { method: "DELETE" });
     toast("Lien retiré : il ne mène plus nulle part");
     refresh();
   };
   acts.append(take, drop);
-  row.append(poster(el("img"), l.film), what, acts, url);
+  row.append(picture(el("img"), l.kind, l.path), what, acts, url);
   return row;
 }
 
-function showFilms() {
-  const q = $("search").value.trim().toLowerCase();
-  const list = $("films");
-  list.replaceChildren();
-  for (const f of films.filter((f) => (f.title + " " + f.name).toLowerCase().includes(q))) {
-    const b = el("button", "film");
-    b.type = "button";
-    b.title = "Créer un lien pour " + f.title;
-    b.append(poster(el("img"), f.name), el("b", "", f.title), el("span", "", [f.year, (f.size / 1024 ** 3).toFixed(1).replace(".", ",") + " Go"].filter(Boolean).join(", ")));
-    b.onclick = () => make(f, b);
-    const li = el("li");
-    li.append(b);
-    list.append(li);
+// ---------- what to send ----------
+
+function tabs() {
+  const bar = $("kinds");
+  bar.replaceChildren();
+  for (const k of kinds) {
+    const b = button("t-btn" + (k.kind === shown ? " t-main" : ""), k.label);
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-selected", k.kind === shown);
+    b.onclick = () => openTab(k.kind);
+    bar.append(b);
   }
-  if (!list.children.length) list.append(el("li", "empty", q ? "Aucun film ne correspond." : "La bibliothèque est vide."));
 }
 
-async function make(f, b) {
+async function openTab(kind) {
+  shown = kind;
+  localStorage.setItem("portkey-tab", kind);
+  tabs();
+  $("search").placeholder = "Chercher dans " + labelOf(kind).toLowerCase();
+  if (!cache[kind]) {
+    $("films").replaceChildren(el("li", "empty", "Un instant…"));
+    cache[kind] = await (await fetch(kind === "app" ? "/api/apps" : "/api/items?kind=" + kind)).json();
+  }
+  if (shown === kind) show();
+}
+
+function facts(t) {
+  const files = t.count > 1 ? plural(t.count, "fichier") : "";
+  return [t.part, t.year, go(t.size), files].filter(Boolean).join(", ");
+}
+
+function tile(t) {
+  const app = shown === "app";
+  const b = button("film");
+  b.title = "Créer un lien pour " + t.title;
+  b.append(picture(el("img"), app ? "app" : t.kind, t.path || t.name), el("b", "", t.title), el("span", "", app ? "port " + t.port : facts(t)));
+  b.onclick = () => (t.parts && t.parts.length ? choose(t, b) : make(app ? "app" : t.kind, app ? t.name : t.path, t.title, b));
+  const li = el("li");
+  li.append(b);
+  return li;
+}
+
+function show() {
+  const q = $("search").value.trim().toLowerCase();
+  const list = $("films");
+  list.classList.toggle("apps", shown === "app");
+  list.replaceChildren();
+  for (const t of (cache[shown] || []).filter((t) => (t.title + " " + (t.path || t.name)).toLowerCase().includes(q))) list.append(tile(t));
+  if (!list.children.length) list.append(el("li", "empty", q ? "Rien ne correspond." : shown === "app" ? "Aucune app ne répond." : "Rien ici pour l'instant."));
+}
+
+// a series, a manga with its volumes in folders, a game with its updates: all of it or one part
+function choose(t, from) {
+  $("parts-title").textContent = t.title;
+  const all = button("t-btn t-main");
+  all.append(el("b", "", "Tout"), el("span", "", `${plural(t.count, "fichier")}, ${go(t.size)}`));
+  all.onclick = () => pick(t.kind, t.path, t.title, from);
+  const rows = [all];
+  for (const p of t.parts) {
+    const b = button("t-btn");
+    b.append(el("b", "", p.name), el("span", "", `${plural(p.count, "fichier")}, ${go(p.size)}`));
+    b.onclick = () => pick(t.kind, p.path, `${t.title}, ${p.name}`, from);
+    rows.push(b);
+  }
+  $("choices").replaceChildren(...rows);
+  $("parts").showModal();
+}
+
+function pick(kind, path, title, from) {
+  $("parts").close();
+  make(kind, path, title, from);
+}
+
+async function make(kind, path, title, b) {
   b.setAttribute("aria-busy", "true");
   magic(b);
   const r = await fetch("/api/links", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ film: f.name, hours }),
+    body: JSON.stringify({ kind, path, hours }),
   });
   b.removeAttribute("aria-busy");
   if (!r.ok) return toast("Le lien n'a pas pu être créé : " + ((await r.json()).error || r.status));
   const { token } = await r.json();
   await refresh(token);
   const row = $("links").querySelector(".t-main input");
-  if (row && base) toast((await copy(row.value, row)) ? `Lien de ${f.title} copié, valable ${lasts(hours)}` : "Lien créé");
+  if (row && base) toast((await copy(row.value, row)) ? `Lien de ${title} copié, valable ${lasts(hours)}` : "Lien créé");
   else toast("Lien créé");
-  window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  window.scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" });
 }
 
-$("search").oninput = showFilms;
+$("search").oninput = show;
 (async () => {
   await refresh();
-  films = await (await fetch("/api/films")).json();
-  showFilms();
+  kinds = await (await fetch("/api/kinds")).json();
+  const wanted = localStorage.getItem("portkey-tab");
+  openTab(kinds.some((k) => k.kind === wanted) ? wanted : (kinds[0] || {}).kind || "app");
+  // the apps come after the library: asking each port takes a moment
+  cache.app = await (await fetch("/api/apps")).json();
+  if (cache.app.length) kinds.push({ kind: "app", label: "Apps" });
+  if (wanted === "app" && cache.app.length) openTab("app");
+  else tabs();
   setInterval(() => { if (!document.activeElement || document.activeElement.tagName !== "INPUT") refresh(); }, 30000);
 })();
 </script>

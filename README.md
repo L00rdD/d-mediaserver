@@ -28,7 +28,7 @@ Options, each one off until you turn it on:
 | [Wifi fallback hotspot](#wifi-fallback-hotspot) | The Pi opens its own wifi when the home network is gone, so the films stay watchable. | `sudo ./hotspot/install.sh` |
 | [One Piece scans](#%EF%B8%8F-one-piece-scans-optional) | A home page card and a Discord post for each new chapter. | 2 lines in `.env` |
 | [Video games](#-video-games-optional) | Kirby: a catalogue per console (Switch, Nintendo, PlayStation, Xbox, Sega, retro, PC), searched and downloaded like films. | 2 lines in `.env` |
-| [Film links](#-film-links-optional) | Portkey: a link to download a film of the library from anywhere, to send to anyone, until it expires. | 1 line in `.env` |
+| [Portkey links](#-portkey-links-optional) | Portkey: a link that sends a film, a series, a manga, a game or one of the server's apps to anyone, until it expires. | 1 line in `.env` |
 | [Resin printer](#%EF%B8%8F-resin-printer-optional) | A home page card that shows while the Anycubic printer is on, with the print going on. | 2 lines in `.env` |
 | [No login at home](#-passwords) | Radarr, Sonarr and Prowlarr open without a password on the home network. | 1 line in `.env` |
 
@@ -53,7 +53,7 @@ This environment is powered by the *Arr* suite and Jellyfin:
 | **[Gluetun](https://github.com/qdm12/gluetun)** | Optional VPN client that Transmission goes through (see VPN). | |
 | **Ohara** | Optional manga library: finds volumes through Prowlarr, downloads and reads them (see Anime and Manga). | `8585` |
 | **Kirby** | Optional video games, console by console: catalogues searched through Prowlarr, downloaded by Transmission, installed from the console (see Video Games). | `8587`, `8586` |
-| **Portkey** | Optional links to download a film from anywhere, until they expire (see Film Links). | `8589` |
+| **Portkey** | Optional links to a film, a series, a manga, a game or an app, from anywhere, until they expire (see Portkey Links). | `8589` |
 
 ---
 
@@ -555,11 +555,17 @@ TUNNEL_HASH='<hash>'
 
 `docker logs ohara-tunnel` shows the address of the day.
 
-## 🔗 Film Links (optional)
+## 🔗 Portkey Links (optional)
 
-Portkey makes a link that downloads a film of the library from anywhere, to send to a friend or to open on a phone away from home, with no Jellyfin account. Its page, `http://<pi>:8589`, answers on the home network only (and ZeroTier): search a film, pick how long the link lasts (6 hours, 1 day, 2 days or a week), **Créer un lien**, then **Copier**. The page also lists the links still alive, how many times each film was downloaded, and **Retirer** withdraws a link at once.
+Portkey makes a link that opens something of the server from anywhere, to send to a friend or to use on a phone away from home, with no account: a film, a whole series or one season, an anime, a manga, a game, or one of the apps themselves. Its page, `http://<pi>:8589`, answers on the home network only (and ZeroTier): pick a tab, search, pick how long the link lasts (an hour, 6 hours, 1 day, 2 days or a week) and click what to send; the link is created and copied. A series (or anything whose files sit in folders) asks first whether to send all of it or one season. The page also lists the links still alive, how many times each was downloaded or opened, and **Retirer** withdraws a link at once.
 
-The page shows the films with their posters, and the home page gets a Portkey card with the links still alive. The link opens a page of its own, the film's poster hanging in a turning ring of runes, with its title, summary, size and expiry, a button that downloads the video (touching it pulls the poster into a whirl, as a Portkey does), and its subtitles when the folder has some. Titles, summaries and posters come from Radarr; a film Radarr does not know keeps its folder's name and an old boot for a poster. A download cut halfway resumes where it stopped. The link goes through a Cloudflare quick tunnel (an address on `trycloudflare.com`, no account nor domain needed) to Portkey's public door, which is never published on the Pi and answers only `/d/<token>` of the links still alive; anything else is a 404. A token is 32 random characters: it cannot be guessed, but whoever has the link has the film until it expires.
+What the page offers follows the server. A tab shows for each folder that is there under `DATA_ROOT`: *Films* (`movies/`), *Séries* (`shows/`), *Animés* (`anime/`), *Mangas* (`manga/`), *Jeux* (`games/<console>/<game>/`). The *Apps* tab lists every container that runs, publishes a port and answers HTTP on it, read from the list the `services` container writes: Jellyfin, Ohara, Kirby, Transmission, and the other projects of the machine too. An app stopped or switched off is simply not there. `PORTKEY_HIDE` in `.env` names the containers never to offer (`portkey,home` by default).
+
+A link to files opens a page of its own, the poster hanging in a turning ring of runes, with the title, summary, size and expiry. A film has one button that downloads the video (touching it pulls the poster into a whirl, as a Portkey does) and its subtitles below; a season, a series or a manga lists its files, folder by folder, each downloadable, and **Tout télécharger** takes them one after the other (the browser may ask to allow several downloads). Titles, summaries and posters come from Radarr and Sonarr; a manga's poster is the first page of its first volume; the rest keep their folder's name and an old boot for a poster. A download cut halfway resumes where it stopped.
+
+A link to an app leaves a cookie in the browser that opens it, then the tunnel's address *is* the app, websockets included, until the link expires or is withdrawn; the next page loaded after that is a 404. Portkey gives the app the visitor's real address, so an app with a login still asks for it (Radarr and Sonarr too, even with `SKIP_LOCAL_LOGIN`); an app without one is open to whoever has the link. One app at a time per browser: opening a second app link replaces the first.
+
+Everything goes through a Cloudflare quick tunnel (an address on `trycloudflare.com`, no account nor domain needed) to Portkey's public door, which is never published on the Pi and answers only `/d/<token>` and `/a/<token>` of the links still alive, and an app to the browser holding its cookie; anything else is a 404. A token is 32 random characters: it cannot be guessed, but whoever has the link has what it opens until it expires.
 
 The tunnel's address changes when it restarts (an update, a reboot of the Pi): a link already sent stops working then, and the page shows it again under the new address. Switch it on in `.env`:
 

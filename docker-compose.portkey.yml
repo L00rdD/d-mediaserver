@@ -1,9 +1,12 @@
-# Optional: Portkey, a link to download a film of the library from anywhere, to send to
-# anyone (no Jellyfin account), with a card on the home page. The page on port 8589 (home network only) lists the
-# films: pick one and how long the link lasts (6 h to a week), copy the link, withdraw it
-# when you like. The link leads, through a Cloudflare quick tunnel (an address on
-# trycloudflare.com, no account nor domain needed), to Portkey's public door, which
-# answers only the links still alive (see portkey/portkey.py).
+# Optional: Portkey, a link to send what the server holds to anyone, from anywhere, for a
+# while, with a card on the home page. The page on port 8589 (home network only) lists
+# what there is: films, series (whole or a season), anime, manga, games, as their folders
+# are there, and the apps whose container runs and answers on a published port (Jellyfin,
+# Ohara, Kirby…, those of the other projects of the machine too). Pick one and how long
+# the link lasts (an hour to a week), copy the link, withdraw it when you like. The link
+# leads, through a Cloudflare quick tunnel (an address on trycloudflare.com, no account
+# nor domain needed), to Portkey's public door, which answers only the links still
+# alive: a page to download the files, or the app itself (see portkey/portkey.py).
 # The tunnel's address changes when the tunnel restarts: the page shows the links
 # under the new one.
 # Switch it on in .env:
@@ -17,14 +20,23 @@ services:
     command: ["python", "-u", "/app/portkey.py"]
     environment:
       - TZ=${TZ:-Europe/Paris}
+      # containers never offered as apps, by name
+      - PORTKEY_HIDE=${PORTKEY_HIDE:-portkey,home}
+    # the apps are reached on their published ports, through the host
+    extra_hosts:
+      - host.docker.internal:host-gateway
     ports:
       - 8589:8589 # the admin page; the public door (8590) stays inside Docker's network
     volumes:
       - ./portkey:/app:ro
-      - ${DATA_ROOT:-/mnt/storage}/movies:/data/movies:ro
+      # movies/, shows/, anime/, manga/ and games/, those that are there
+      - ${DATA_ROOT:-/mnt/storage}:/data:ro
       - ./config/portkey:/state
-      # Radarr's API key, for the films' titles, summaries and posters
+      # Radarr's and Sonarr's API keys, for the titles, summaries and posters
       - ./config/radarr/config.xml:/config/radarr/config.xml:ro
+      - ./config/sonarr/config.xml:/config/sonarr/config.xml:ro
+      # services.json: the containers that run, for the apps
+      - disk-status:/status:ro
       # the hub kit's fonts, for the page the links open
       - ./home/site/theme/fonts:/theme/fonts:ro
     restart: unless-stopped
