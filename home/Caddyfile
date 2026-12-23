@@ -79,6 +79,15 @@
 		reverse_proxy devices:8591
 	}
 
+	# /portkey/app.json is what the d-mediaserver-mobile app reads to offer its newest version
+	# (Portkey's /api/app.json, "updates" in contracts/mobile.json). Only that route of
+	# Portkey's admin door is passed; while Portkey is off this answers 502 and the app offers
+	# nothing
+	handle /portkey/app.json {
+		rewrite * /api/app.json
+		reverse_proxy portkey:8589
+	}
+
 	# /cerebro/ is the Mac's X-Mansion: Cerebro's rooms, characters and emotes, drawn by
 	# the Cerebro cards (cerebro.js) and by Errol. Only its pictures and their manifests:
 	# its API (the sessions, behind the key) is never passed on. Without CEREBRO_URL, or

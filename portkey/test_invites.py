@@ -62,9 +62,30 @@ class Pieces(unittest.TestCase):
         self.assertFalse(invites.installable(link, None))
 
     def test_the_manifest_points_at_the_ipa(self):
-        items = plistlib.loads(invites.manifest("t" * 32, "https://door.example", {"version": "3", "bundle": "b"}))["items"]
-        self.assertEqual(items[0]["assets"][0]["url"], f"https://door.example/i/{'t' * 32}/app.ipa")
+        items = plistlib.loads(invites.manifest("https://door.example/x/app.ipa", {"version": "3", "bundle": "b"}))["items"]
+        self.assertEqual(items[0]["assets"][0]["url"], "https://door.example/x/app.ipa")
         self.assertEqual(items[0]["metadata"]["bundle-version"], "3")
+
+    def test_an_update_token_is_kept_per_build_and_changes_with_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            key = os.path.join(folder, "state", "update.key")
+            self.assertIsNone(invites.update_token(None, key))
+            first = invites.update_token({"version": "3"}, key)
+            self.assertRegex(first, "^[0-9a-f]{32}$")
+            self.assertEqual(invites.update_token({"version": "3"}, key), first)
+            self.assertNotEqual(invites.update_token({"version": "4"}, key), first)
+            os.remove(key)
+            self.assertNotEqual(invites.update_token({"version": "3"}, key), first, "a new secret, new tokens")
+
+    def test_an_update_says_the_build_and_its_install_link(self):
+        with tempfile.TemporaryDirectory() as folder:
+            key = os.path.join(folder, "update.key")
+            info = {"version": "2612232130", "short": "0.1.0", "udids": []}
+            token = invites.update_token(info, key)
+            self.assertEqual(invites.update(info, "https://door.example", key), {
+                "version": "2612232130", "short": "0.1.0",
+                "install": f"itms-services://?action=download-manifest&url=https://door.example/u/{token}/manifest.plist"})
+            self.assertEqual(invites.update(info, "", key)["install"], "", "no tunnel, no link")
 
 
 class Doors(Base):
@@ -145,6 +166,19 @@ class Doors(Base):
     def test_a_bad_answer_is_refused(self):
         self.assertEqual(self.ask(f"/i/{self.token}/udid", b"nope")[0], 400)
         self.assertIsNone(portkey.alive(self.token)["device"])
+
+    def test_an_update_link_installs_the_newest_build_until_the_next(self):
+        put_build(self.app, [UDID], version="5")
+        token = invites.update_token(invites.build())
+        manifest = plistlib.loads(self.ask(f"/u/{token}/manifest.plist")[2])
+        self.assertEqual(manifest["items"][0]["assets"][0]["url"], f"https://door.example/u/{token}/app.ipa")
+        self.assertEqual(manifest["items"][0]["metadata"]["bundle-version"], "5")
+        self.assertEqual(self.ask(f"/u/{token}/app.ipa")[:3:2], (200, b"PK\x03\x04 an ipa"))
+        self.assertEqual(self.ask(f"/u/{'0' * 32}/app.ipa")[0], 404)
+        put_build(self.app, [UDID], version="6")
+        self.assertEqual(self.ask(f"/u/{token}/manifest.plist")[0], 404, "an older build's link is gone")
+        os.remove(os.path.join(self.app, "app.ipa"))
+        self.assertEqual(self.ask(f"/u/{token}/app.ipa")[0], 404)
 
     def test_dead_or_wrong_links_lead_nowhere(self):
         self.assertEqual(self.ask(f"/i/{'z' * 32}")[0], 404)

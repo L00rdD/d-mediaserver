@@ -163,5 +163,14 @@
         }
       }
     }
+  },
+  "updates": {
+    "about": "How an installed app learns about a newer build (iOS, ad hoc). Portkey's \"Publier une nouvelle version\" builds the app again for the iPhones registered and puts it in config/portkey/app (see \"adhoc\"). The app asks the home page's origin, through its link, when the server first answers and when it comes back to the front; it offers the install when version is a number above its own build number and install is not empty. Answers 404 without a build, 502 while Portkey is off: the app offers nothing.",
+    "route": "GET /portkey/app.json",
+    "answer": {
+      "version": "CFBundleVersion of the newest build, digits",
+      "short": "its CFBundleShortVersionString",
+      "install": "itms-services://?action=download-manifest&url=<the tunnel>/u/<token>/manifest.plist, empty while the tunnel has no address; the token changes with each build"
+    }
   }
 }

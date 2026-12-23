@@ -49,5 +49,28 @@ class MacContract(unittest.TestCase):
                                        "GET /build/<request>/app.ipa", "GET /build/<request>/app.json"})
 
 
+class UpdatesContract(unittest.TestCase):
+    """What the installed apps read keeps to contracts/mobile.json, "updates"."""
+
+    def setUp(self):
+        with open(os.path.join(HERE, "..", "contracts", "mobile.json")) as f:
+            self.updates = json.load(f)["updates"]
+
+    def test_the_answer_has_the_fields_and_its_link(self):
+        import tempfile
+
+        import invites
+
+        with tempfile.TemporaryDirectory() as folder:
+            answer = invites.update({"version": "9", "short": "0.1.0"}, "https://door.example", os.path.join(folder, "k"))
+        self.assertEqual(set(answer), set(self.updates["answer"]))
+        self.assertTrue(answer["install"].startswith("itms-services://?action=download-manifest&url=https://door.example/u/"))
+
+    def test_the_home_page_passes_the_route_to_portkey(self):
+        caddy = open(os.path.join(HERE, "..", "home", "Caddyfile")).read()
+        path = self.updates["route"].split()[1]
+        self.assertIn(f"handle {path} {{\n\t\trewrite * /api/app.json\n\t\treverse_proxy portkey:8589", caddy)
+
+
 if __name__ == "__main__":
     unittest.main()

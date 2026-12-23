@@ -1,6 +1,8 @@
 """Builds: the "Envoyer l'app" of an invitation. Portkey has d-mediaserver-mobile's ad hoc
 build made with the invitation's iPhone to register, follows it, and once it succeeds puts
 app.ipa and app.json in APP_DIR: the invitation's page then offers the app (see invites.py).
+"Publier une nouvelle version" is the same build with no iPhone to register: the installed
+apps then offer the update.
 
 Two builders. The Mac's build service first (MAC_BUILDER, the app's scripts/build_agent.py,
 about a minute), when it answers and is free; GitHub otherwise (its workflow adhoc.yml, a
@@ -87,6 +89,14 @@ def start(token, link, now=None, call=github, ask_mac=mac):
     now = int(now or time.time())
     build = {"request": f"{token[:10]}-{now}", "udid": device["udid"],
              "name": (device.get("name") or link["path"])[:50], "state": "running", "since": now}
+    return start_mac(build, now, ask_mac) or start_github(build, now, call)
+
+
+def release(now=None, call=github, ask_mac=mac):
+    """"Publier une nouvelle version": the app built again for the iPhones already registered,
+    none added. The apps installed see it and offer it (see invites.update_token)."""
+    now = int(now or time.time())
+    build = {"request": f"release-{now}", "udid": "", "name": "", "state": "running", "since": now}
     return start_mac(build, now, ask_mac) or start_github(build, now, call)
 
 

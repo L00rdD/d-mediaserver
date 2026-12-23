@@ -83,6 +83,21 @@ class Start(unittest.TestCase):
             builds.start("t" * 16, LINK, call=FakeGitHub(dispatch=401))
 
 
+class Release(unittest.TestCase):
+    def setUp(self):
+        with_builders(self, mac="http://mac:8597")
+
+    def test_a_new_version_registers_no_iphone(self):
+        mac = FakeMac()
+        build = builds.release(now=1000, call=FakeGitHub(), ask_mac=mac)
+        self.assertEqual(build, {"request": "release-1000", "udid": "", "name": "", "state": "running", "since": 1000,
+                                 "where": "mac", "seen": 1000})
+        self.assertEqual(mac.calls[1], ("/build", {"request": "release-1000", "udid": "", "name": ""}))
+        github = FakeGitHub()
+        self.assertEqual(builds.release(now=1, call=github, ask_mac=FakeMac(health=(0, None)))["where"], "github")
+        self.assertEqual(github.calls[0][1]["inputs"], {"request": "release-1", "udid": "", "name": ""})
+
+
 class FakeMac:
     """The Mac's build service: its health, a build's state, its files."""
 
@@ -269,11 +284,70 @@ class Portkey(Base):
         self.assertEqual(portkey.alive(self.token)["build"]["state"], "done")
         portkey.follow_builds(follow=lambda build: self.fail("a finished build is left alone"))
 
+    def test_follow_builds_follows_a_new_version_too(self):
+        portkey.releasing({"request": "release-1", "state": "running", "since": 1})
+        portkey.follow_builds(follow=lambda build: dict(build, state="done"))
+        self.assertEqual(portkey.release()["state"], "done")
+        portkey.follow_builds(follow=lambda build: self.fail("a finished build is left alone"))
+
+    def test_a_broken_release_file_is_no_release(self):
+        os.makedirs(os.path.dirname(portkey.RELEASE), exist_ok=True)
+        for broken in ("{", "[]"):
+            with open(portkey.RELEASE, "w") as f:
+                f.write(broken)
+            self.assertEqual(portkey.release(), {})
+
     def test_ready_with_a_builder(self):
         with mock.patch.object(builds, "TOKEN", ""), mock.patch.object(builds, "MAC", ""):
             self.assertFalse(builds.ready())
         with mock.patch.object(builds, "TOKEN", ""), mock.patch.object(builds, "MAC", "http://mac"):
             self.assertTrue(builds.ready())
+
+
+class AdminDoor(Base):
+    """"Publier une nouvelle version" and what the installed apps read."""
+
+    def setUp(self):
+        super().setUp()
+        from test_invites import put_build
+        from test_portkey import serve
+
+        self.put_build = put_build
+        self.app = os.path.join(self.tmp.name, "app")
+        for target, name, value in ((portkey.invites, "APP_DIR", self.app), (portkey, "address", lambda: "https://door.example")):
+            p = mock.patch.object(target, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        self.admin = f"http://127.0.0.1:{serve(self, portkey.Admin)}"
+
+    def ask(self, path, method="GET"):
+        request = urllib.request.Request(self.admin + path, method=method, data=b"" if method == "POST" else None)
+        try:
+            with urllib.request.urlopen(request) as reply:
+                return reply.status, json.load(reply)
+        except urllib.error.HTTPError as error:
+            return error.code, json.load(error)
+
+    def test_publishing_starts_one_build_at_a_time(self):
+        with_builders(self, token="", mac="")
+        self.assertEqual(self.ask("/api/release", "POST")[0], 404, "no builder")
+        with_builders(self)
+        with mock.patch.object(builds, "release", lambda: {"request": "release-1", "state": "running", "since": 1}):
+            self.assertEqual(self.ask("/api/release", "POST"), (202, {"request": "release-1", "state": "running", "since": 1}))
+            self.assertEqual(self.ask("/api/release", "POST")[0], 409)
+            self.assertEqual(self.ask("/api/links")[1]["release"]["request"], "release-1")
+        portkey.releasing({"state": "done"})
+        with mock.patch.object(builds, "release", mock.Mock(side_effect=ValueError("non"))):
+            self.assertEqual(self.ask("/api/release", "POST"), (400, {"error": "non"}))
+
+    def test_the_apps_read_the_newest_build(self):
+        self.assertEqual(self.ask("/api/app.json")[0], 404)
+        self.assertIsNone(self.ask("/api/links")[1]["app"])
+        self.put_build(self.app, [], version="7")
+        code, update = self.ask("/api/app.json")
+        self.assertEqual((code, update["version"]), (200, "7"))
+        self.assertIn("https://door.example/u/", update["install"])
+        self.assertEqual(self.ask("/api/links")[1]["app"], {"version": "7", "short": ""})
 
 
 if __name__ == "__main__":

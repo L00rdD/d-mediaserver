@@ -158,6 +158,8 @@ const cache = {};     // kind -> its titles, or the apps
 let base = "";
 let hours = 48;
 let canBuild = false;  // Portkey can have the app built on GitHub
+let release = {};      // where "Publier une nouvelle version" stands
+let appBuild = null;   // the app's build the invitations and the installed apps get
 
 // http on the home network: the clipboard API is not there, the old way still works
 function copy(text, field) {
@@ -191,6 +193,10 @@ async function refresh(fresh) {
   const s = await (await fetch("/api/links")).json();
   base = s.address;
   canBuild = s.builds;
+  release = s.release || {};
+  appBuild = s.app;
+  const panel = $("release");
+  if (panel) panel.replaceWith(releaseForm());
   $("tunnel").textContent = base ? "Tunnel ouvert" : "Tunnel en route";
   $("tunnel").title = base || "Le tunnel cherche son adresse, les liens apparaîtront dans un instant.";
   if (!$("lasts").children.length) durations(s.hours);
@@ -338,8 +344,31 @@ function inviteForm() {
   return li;
 }
 
+// "Publier une nouvelle version": the app built again for every iPhone registered; the
+// installed apps see it and offer to install it
+const RELEASE = { running: "construction en cours…", done: "publiée", failed: "la construction a échoué" };
+
+function releaseForm() {
+  const li = el("li", "invite");
+  li.id = "release";
+  const now = appBuild ? `Version actuelle : ${appBuild.short || "?"} (${appBuild.version})` : "Aucune version de l'app sur le serveur.";
+  const where = release.state === "running" ? (release.where === "mac" ? " (sur le Mac)" : " (sur GitHub)") : "";
+  const state = release.state ? "Dernière publication : " + RELEASE[release.state] + where + (release.why ? " : " + release.why : "") : "";
+  const go = button("t-btn t-main", "Publier une nouvelle version");
+  go.disabled = !canBuild || release.state === "running";
+  go.onclick = async () => {
+    go.disabled = true;
+    const r = await fetch("/api/release", { method: "POST" });
+    toast(r.ok ? "Construction lancée : les apps installées la proposeront dans quelques minutes" : "La construction n'a pas pu partir : " + ((await r.json()).error || r.status));
+    refresh();
+  };
+  li.append(el("p", "", "Construit l'app depuis la dernière version du code, pour tous les iPhones déjà enregistrés. Les apps installées proposent ensuite de se mettre à jour."), el("p", "", now), go);
+  if (state) li.append(el("p", "", state));
+  return li;
+}
+
 function show() {
-  if (shown === "invite") return $("films").replaceChildren(inviteForm());
+  if (shown === "invite") return $("films").replaceChildren(inviteForm(), releaseForm());
   const q = $("search").value.trim().toLowerCase();
   const list = $("films");
   list.classList.toggle("apps", shown === "app");

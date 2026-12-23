@@ -16,6 +16,8 @@ answers:
 - /i/<token>: an invitation, for one person's iPhone: it registers the iPhone (its UDID,
   through a configuration profile), then installs the d-mediaserver-mobile app once a build
   for it is there (see invites.py).
+- /u/<token>/manifest.plist and app.ipa: an installed app's update to the newest build; the
+  app learns the token from the admin door's /api/app.json, through the home page.
 Anything else is a 404.
 
 What is offered follows what the server has. A kind of file shows when its folder is
@@ -31,6 +33,7 @@ keys read from their config); a manga's poster is its first page; the rest keep 
 folder's name. The hub's card reads /api/status.json on the admin door.
 Standard library only. Links are kept in STATE (a JSON file)."""
 
+import hmac
 import html
 import http.client
 import json
@@ -53,6 +56,8 @@ import invites
 
 DATA = os.environ.get("PORTKEY_DATA", "/data")
 STATE = os.environ.get("PORTKEY_STATE", "/state/links.json")
+# "Publier une nouvelle version": where its build stands
+RELEASE = os.environ.get("PORTKEY_RELEASE", "/state/release.json")
 ADMIN_PORT = int(os.environ.get("PORTKEY_ADMIN_PORT", "8589"))
 PUBLIC_PORT = int(os.environ.get("PORTKEY_PUBLIC_PORT", "8590"))
 # cloudflared's metrics server says the quick tunnel's address on /quicktunnel
@@ -521,11 +526,35 @@ def building(token, build, path=None):
 
 
 def follow_builds(path=None, follow=builds.follow):
-    """Looks again at the invitations' builds under way."""
+    """Looks again at the builds under way: the invitations' ones, and a new version's."""
     for token, link in prune(load(path)).items():
         build = link.get("build") or {}
         if build.get("state") == "running":
             building(token, follow(build), path)
+    current = release()
+    if current.get("state") == "running":
+        releasing(follow(current))
+
+
+def release(path=None):
+    """Where the last "Publier une nouvelle version" stands, {} before the first."""
+    try:
+        with open(path or RELEASE) as f:
+            build = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return build if isinstance(build, dict) else {}
+
+
+def releasing(build, path=None):
+    with lock:
+        save(build, path or RELEASE)
+
+
+def app_build():
+    """The app's build in the app folder, for the admin page: its number and name, or None."""
+    info = invites.build()
+    return {"version": str(info.get("version", "")), "short": str(info.get("short", ""))} if info else None
 
 
 def counted(token, path=None):
@@ -817,6 +846,9 @@ class Public(BaseHTTPRequestHandler):
         link = alive(invite.group(1)) if invite else None
         if link and link["kind"] == "invite":
             return self.invited(invite.group(1), invite.group(2), link, head)
+        update = invites.UPDATE.match(path)
+        if update and self.command in ("GET", "HEAD"):
+            return self.updated(update.group(1), update.group(2), head)
         if self.command in ("GET", "HEAD"):
             m = LINK.match(path)
             link = alive(m.group(2)) if m else None
@@ -873,8 +905,19 @@ class Public(BaseHTTPRequestHandler):
         if not invites.installable(link, info):
             return self.text(404, NOWHERE, head)
         if what == "manifest.plist":
-            return self.send(200, invites.manifest(token, base, info), "text/xml", head)
+            return self.send(200, invites.manifest(f"{base}/i/{token}/app.ipa", info), "text/xml", head)
         counted(token)
+        send_file(self, os.path.join(invites.APP_DIR, "app.ipa"), "Media Server.ipa", head)
+
+    def updated(self, token, what, head):
+        """An installed app's update: the manifest, then the ipa, while the build is the one
+        the token was made for."""
+        info = invites.build()
+        if not info or not hmac.compare_digest(token, invites.update_token(info)):
+            return self.text(404, NOWHERE, head)
+        if what == "manifest.plist":
+            base = "https://" + self.headers.get("Host", "")
+            return self.send(200, invites.manifest(f"{base}/u/{token}/app.ipa", info), "text/xml", head)
         send_file(self, os.path.join(invites.APP_DIR, "app.ipa"), "Media Server.ipa", head)
 
     def registered(self, token, base):
@@ -968,7 +1011,8 @@ class Admin(Public):
             "/api/items": lambda: self.json(items(query["kind"][0]) if query.get("kind", [""])[0] in KINDS else []),
             "/api/apps": lambda: self.json(apps()),
             "/api/links": lambda: self.json({"address": address(), "hours": HOURS, "links": listing(),
-                                             "builds": builds.ready()}),
+                                             "builds": builds.ready(), "release": release(), "app": app_build()}),
+            "/api/app.json": self.app_update,
             "/api/status.json": lambda: self.json(status(), cors=True),
         }
         if url.path in routes:
@@ -986,6 +1030,8 @@ class Admin(Public):
         m = re.match(r"^/api/links/([A-Za-z0-9_-]+)/build$", self.path)
         if m:
             return self.build(m.group(1))
+        if self.path == "/api/release":
+            return self.publish()
         if self.path != "/api/links":
             return self.text(404, "not found")
         try:
@@ -1007,6 +1053,27 @@ class Admin(Public):
             return self.json({"error": str(e)}, 400)
         building(token, build)
         self.json(build, 202)
+
+    def publish(self):
+        """"Publier une nouvelle version": the app built again for the iPhones registered."""
+        if not builds.ready():
+            return self.json({"error": "ni le Mac ni GitHub ne sont configurés"}, 404)
+        if release().get("state") == "running":
+            return self.json({"error": "une version est déjà en construction"}, 409)
+        try:
+            build = builds.release()
+        except (ValueError, OSError) as e:
+            return self.json({"error": str(e)}, 400)
+        releasing(build)
+        self.json(build, 202)
+
+    def app_update(self):
+        """The newest build, for the installed apps (contract "updates"), reached through the
+        home page's /portkey/app.json; 404 without a build."""
+        info = invites.build()
+        if not info:
+            return self.json({"error": "pas d'app ici"}, 404)
+        self.json(invites.update(info, address()))
 
     def do_DELETE(self):
         m = re.match(r"^/api/links/([A-Za-z0-9_-]+)$", self.path)

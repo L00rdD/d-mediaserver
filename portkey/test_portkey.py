@@ -144,11 +144,15 @@ class Base(unittest.TestCase):
         self.arr = {}  # what the fake Radarr and Sonarr answer: {(arr, path): bytes}
         fake = lambda arr, path: self.answer(arr, path)  # noqa: E731
         for name, value in (("DATA", data), ("STATE", os.path.join(self.tmp.name, "state", "links.json")),
+                            ("RELEASE", os.path.join(self.tmp.name, "state", "release.json")),
                             ("SERVICES", self.services), ("HOST", "127.0.0.1"), ("arr_get", fake),
                             ("arr_cache", {}), ("item_cache", {}), ("app_cache", {"at": 0, "apps": []})):
             patcher = mock.patch.object(portkey, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
+        patcher = mock.patch.object(portkey.invites, "UPDATE_KEY", os.path.join(self.tmp.name, "state", "update.key"))
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def answer(self, arr, path):
         if (arr, path) not in self.arr:

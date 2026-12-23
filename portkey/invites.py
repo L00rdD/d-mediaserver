@@ -11,16 +11,23 @@ scripts/adhoc.sh), the same page offers "Installer l'app", iOS's over-the-air in
 
 Standard library only, used by portkey.py."""
 
+import hashlib
+import hmac
 import html
 import json
 import os
+import secrets
 import plistlib
 import re
 import uuid
 from xml.sax.saxutils import escape
 
 APP_DIR = os.environ.get("PORTKEY_APP", "/state/app")
+# the secret behind the update links, made on first use
+UPDATE_KEY = os.environ.get("PORTKEY_UPDATE_KEY", "/state/update.key")
 ROUTE = re.compile(r"^/i/([A-Za-z0-9_-]{20,64})(?:/(profile\.mobileconfig|udid|manifest\.plist|app\.ipa))?/?$")
+# an installed app's update: /u/<update_token>/manifest.plist, then app.ipa
+UPDATE = re.compile(r"^/u/([0-9a-f]{32})/(manifest\.plist|app\.ipa)$")
 # what iOS sends back from the profile: the device's attributes, in a plist inside a CMS signature
 SIGNED_PLIST = re.compile(rb"<\?xml.*?</plist>", re.S)
 UDID = re.compile(r"^[0-9A-Fa-f-]{24,40}$")
@@ -91,10 +98,10 @@ def installable(link, info):
     return bool(device.get("udid")) and device["udid"].upper() in known
 
 
-def manifest(token, base, info):
-    """What iOS reads to install the app over the air."""
+def manifest(ipa, info):
+    """What iOS reads to install the app over the air, from the address ipa."""
     return plistlib.dumps({"items": [{
-        "assets": [{"kind": "software-package", "url": f"{base}/i/{token}/app.ipa"}],
+        "assets": [{"kind": "software-package", "url": ipa}],
         "metadata": {
             "bundle-identifier": info.get("bundle", "com.l0rdd.mediaserver"),
             "bundle-version": str(info.get("version", "1.0")),
@@ -102,6 +109,33 @@ def manifest(token, base, info):
             "title": "Media Server",
         },
     }]})
+
+
+def update_token(info, path=None):
+    """The token of the update links of a build: it changes with each build, and only the
+    apps that asked the server (on its own network) know it. None without a build."""
+    if not info:
+        return None
+    path = path or UPDATE_KEY
+    try:
+        with open(path, "rb") as f:
+            key = f.read()
+    except OSError:
+        key = b""
+    if len(key) < 32:
+        key = secrets.token_bytes(32)
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(key)
+    return hmac.new(key, str(info.get("version", "")).encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def update(info, base, path=None):
+    """What an installed app reads to know about a newer version (contract "updates"): the
+    build's number and name, and the link that installs it ("" while the tunnel has no address)."""
+    token = update_token(info, path)
+    install = f"itms-services://?action=download-manifest&url={base}/u/{token}/manifest.plist" if base else ""
+    return {"version": str(info.get("version", "")), "short": str(info.get("short", "")), "install": install}
 
 
 def page(token, link, info, base):
