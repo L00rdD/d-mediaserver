@@ -1,0 +1,144 @@
+import json
+import os
+import plistlib
+import sys
+import tempfile
+import unittest
+import urllib.error
+import urllib.request
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(__file__))
+import invites  # noqa: E402
+import portkey  # noqa: E402
+from test_portkey import Base, serve  # noqa: E402
+
+UDID = "00008140-0006741A0A32801C"
+
+
+def answer_of(udid=UDID, **more):
+    """What iOS posts back from the profile: a CMS signature around the device's plist."""
+    attributes = {"UDID": udid, "PRODUCT": "iPhone17,5", "VERSION": "23H24", "DEVICE_NAME": "iPhone de Léa", **more}
+    return b"0\x82\x0b\x01\x06\x09*\x86H\x86\xf7\r\x01\x07\x02" + plistlib.dumps(attributes) + b"\xa0\x82\x08\x00junk"
+
+
+def put_build(folder, udids, version="3"):
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "app.ipa"), "wb") as f:
+        f.write(b"PK\x03\x04 an ipa")
+    with open(os.path.join(folder, "app.json"), "w") as f:
+        json.dump({"version": version, "bundle": "com.l0rdd.mediaserver", "udids": udids}, f)
+
+
+class Pieces(unittest.TestCase):
+    def test_the_profile_asks_iOS_for_the_udid_at_the_link(self):
+        profile = plistlib.loads(invites.profile("t" * 32, "https://door.example"))
+        self.assertEqual(profile["PayloadType"], "Profile Service")
+        self.assertEqual(profile["PayloadContent"]["URL"], f"https://door.example/i/{'t' * 32}/udid")
+        self.assertIn("UDID", profile["PayloadContent"]["DeviceAttributes"])
+
+    def test_the_device_is_read_from_the_signed_answer(self):
+        self.assertEqual(invites.device_from(answer_of()), {
+            "udid": UDID, "product": "iPhone17,5", "version": "23H24", "name": "iPhone de Léa"})
+
+    def test_answers_without_a_good_udid_are_no_device(self):
+        self.assertIsNone(invites.device_from(b"nothing here"))
+        self.assertIsNone(invites.device_from(answer_of(udid="nope")))
+        self.assertIsNone(invites.device_from(b"<?xml version='1.0'?><plist>broken</plist>"))
+
+    def test_a_build_needs_its_ipa_and_its_udids(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertIsNone(invites.build(folder))
+            put_build(folder, [UDID])
+            self.assertEqual(invites.build(folder)["udids"], [UDID])
+            os.remove(os.path.join(folder, "app.ipa"))
+            self.assertIsNone(invites.build(folder))
+
+    def test_installable_only_for_an_iphone_the_build_knows(self):
+        link = {"device": {"udid": UDID.lower()}}
+        self.assertTrue(invites.installable(link, {"udids": [UDID]}))
+        self.assertFalse(invites.installable(link, {"udids": ["other"]}))
+        self.assertFalse(invites.installable({"device": None}, {"udids": [UDID]}))
+        self.assertFalse(invites.installable(link, None))
+
+    def test_the_manifest_points_at_the_ipa(self):
+        items = plistlib.loads(invites.manifest("t" * 32, "https://door.example", {"version": "3", "bundle": "b"}))["items"]
+        self.assertEqual(items[0]["assets"][0]["url"], f"https://door.example/i/{'t' * 32}/app.ipa")
+        self.assertEqual(items[0]["metadata"]["bundle-version"], "3")
+
+
+class Doors(Base):
+    def setUp(self):
+        super().setUp()
+        self.app = os.path.join(self.tmp.name, "app")
+        patcher = mock.patch.object(invites, "APP_DIR", self.app)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.public = f"http://127.0.0.1:{serve(self, portkey.Public)}"
+        self.token = portkey.create("invite", " Léa ", 48)
+
+    def ask(self, path, body=None):
+        request = urllib.request.Request(self.public + path, data=body, method="POST" if body else "GET",
+                                         headers={"Host": "door.example"})
+
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *a):
+                return None
+
+        try:
+            with urllib.request.build_opener(NoRedirect).open(request) as reply:
+                return reply.status, reply.headers, reply.read()
+        except urllib.error.HTTPError as error:
+            return error.code, error.headers, error.read()
+
+    def test_an_invitation_is_for_someone(self):
+        link = portkey.alive(self.token)
+        self.assertEqual((link["kind"], link["path"], link["title"]), ("invite", "Léa", "Invitation · Léa"))
+        with self.assertRaises(ValueError):
+            portkey.create("invite", "  ", 48)
+
+    def test_from_the_page_to_the_app(self):
+        code, _, page = self.ask(f"/i/{self.token}")
+        self.assertEqual(code, 200)
+        self.assertIn("Enregistrer mon iPhone".encode(), page)
+        code, headers, profile = self.ask(f"/i/{self.token}/profile.mobileconfig")
+        self.assertEqual(headers["Content-Type"], "application/x-apple-aspen-config")
+        self.assertEqual(plistlib.loads(profile)["PayloadContent"]["URL"], f"https://door.example/i/{self.token}/udid")
+        # the app is not there for this iPhone yet
+        self.assertEqual(self.ask(f"/i/{self.token}/manifest.plist")[0], 404)
+
+        code, headers, _ = self.ask(f"/i/{self.token}/udid", answer_of())
+        self.assertEqual((code, headers["Location"]), (301, f"https://door.example/i/{self.token}"))
+        self.assertEqual(portkey.alive(self.token)["device"]["udid"], UDID)
+        self.assertIn("est enregistré".encode(), self.ask(f"/i/{self.token}")[2])
+
+        put_build(self.app, [UDID])
+        page = self.ask(f"/i/{self.token}")[2]
+        self.assertIn(b"itms-services://?action=download-manifest", page)
+        manifest = plistlib.loads(self.ask(f"/i/{self.token}/manifest.plist")[2])
+        self.assertEqual(manifest["items"][0]["assets"][0]["url"], f"https://door.example/i/{self.token}/app.ipa")
+        code, _, ipa = self.ask(f"/i/{self.token}/app.ipa")
+        self.assertEqual((code, ipa), (200, b"PK\x03\x04 an ipa"))
+        self.assertEqual(portkey.alive(self.token)["downloads"], 1)
+
+    def test_a_build_for_other_iphones_installs_nothing(self):
+        self.ask(f"/i/{self.token}/udid", answer_of())
+        put_build(self.app, ["11111111-1111111111111111"])
+        self.assertEqual(self.ask(f"/i/{self.token}/app.ipa")[0], 404)
+        self.assertNotIn(b"itms-services", self.ask(f"/i/{self.token}")[2])
+
+    def test_a_bad_answer_is_refused(self):
+        self.assertEqual(self.ask(f"/i/{self.token}/udid", b"nope")[0], 400)
+        self.assertIsNone(portkey.alive(self.token)["device"])
+
+    def test_dead_or_wrong_links_lead_nowhere(self):
+        self.assertEqual(self.ask(f"/i/{'z' * 32}")[0], 404)
+        self.assertEqual(self.ask(f"/d/{self.token}")[0], 404)
+        self.assertEqual(self.ask(f"/a/{self.token}")[0], 404)
+        self.assertEqual(self.ask(f"/i/{self.token}/profile.mobileconfig", b"x")[0], 404)
+        portkey.withdraw(self.token)
+        self.assertEqual(self.ask(f"/i/{self.token}")[0], 404)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -69,6 +69,11 @@
   dialog .choices span { color: var(--muted); white-space: nowrap; }
   dialog form { margin: 1rem 0 0; text-align: right; }
 
+  .device { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.5rem 0.8rem; align-items: center; color: var(--muted); font-size: 0.92rem; }
+  .device input { flex: 1 1 20rem; font: 0.85rem/1.4 var(--t-font-mono, monospace); color: var(--text); background: transparent; border: 1px solid var(--line); padding: 0.35rem 0.6rem; }
+  .films .invite { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; list-style: none; }
+  .films .invite p { flex: 1 1 100%; margin: 0; color: var(--muted); }
+  .films .invite input { flex: 1 1 16rem; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line); padding: 0.55rem 0.8rem; }
   .toast { position: fixed; left: 50%; bottom: 1.5rem; translate: -50% 0; z-index: 5; padding: 0.7rem 1.2rem; }
 
   @media (max-width: 40rem) {
@@ -138,9 +143,9 @@ function picture(img, kind, path) {
   img.alt = "";
   img.loading = "lazy";
   boot(img);
-  if (kind === "app") {
+  if (kind === "app" || kind === "invite") {
     img.classList.add("app");
-    img.src = "/icon/" + encodeURIComponent(path);
+    img.src = kind === "app" ? "/icon/" + encodeURIComponent(path) : "/_portkey/portkey.svg";
   } else {
     img.src = "/poster/" + kind + "/" + path.split("/").map(encodeURIComponent).join("/");
   }
@@ -177,7 +182,9 @@ function magic(target) {
 
 const labelOf = (kind) => (kinds.find((k) => k.kind === kind) || { label: kind === "app" ? "Apps" : kind }).label;
 // what one link sends, for the list of links
-const ONE = { film: "Film", show: "Série", anime: "Animé", manga: "Manga", game: "Jeu", app: "App" };
+const ONE = { film: "Film", show: "Série", anime: "Animé", manga: "Manga", game: "Jeu", app: "App", invite: "Invitation à l'app" };
+// the door of each kind of link: an app, an invitation, files
+const DOOR = { app: "a", invite: "i" };
 
 async function refresh(fresh) {
   const s = await (await fetch("/api/links")).json();
@@ -210,6 +217,7 @@ function durations(all) {
 
 function used(l) {
   const n = l.downloads;
+  if (l.kind === "invite") return n ? "app installée" : l.device ? "iPhone reçu, l'app n'est pas encore là pour lui" : "en attente de son iPhone";
   if (l.kind === "app") return n ? "ouvert " + n + " fois" : "pas encore ouvert";
   return n ? plural(n, "téléchargement") : "pas encore téléchargé";
 }
@@ -220,7 +228,7 @@ function linkRow(l, fresh) {
   what.append(el("b", "", l.title), el("span", "", `${ONE[l.kind] || l.kind}, encore ${left(l.expires)}, ${used(l)}`));
   const url = el("input");
   url.readOnly = true;
-  url.value = base ? `${base}/${l.kind === "app" ? "a" : "d"}/${l.token}` : "Le lien arrive avec le tunnel…";
+  url.value = base ? `${base}/${DOOR[l.kind] || "d"}/${l.token}` : "Le lien arrive avec le tunnel…";
   url.setAttribute("aria-label", "Lien de " + l.title);
   url.onfocus = () => url.select();
   const acts = el("div", "acts");
@@ -235,7 +243,22 @@ function linkRow(l, fresh) {
   };
   acts.append(take, drop);
   row.append(picture(el("img"), l.kind, l.path), what, acts, url);
+  if (l.kind === "invite" && l.device) row.append(deviceLine(l.device));
   return row;
+}
+
+// the iPhone an invitation received: its UDID, to add to the Apple developer account
+function deviceLine(d) {
+  const line = el("div", "device");
+  const udid = el("input");
+  udid.readOnly = true;
+  udid.value = d.udid;
+  udid.setAttribute("aria-label", "UDID de " + (d.name || d.product));
+  udid.onfocus = () => udid.select();
+  const take = button("t-btn", "Copier l'UDID");
+  take.onclick = async () => toast((await copy(udid.value, udid)) ? "UDID copié" : "Sélectionne l'UDID et copie-le");
+  line.append(el("span", "", `${d.name || "iPhone"} · ${d.product} · iOS ${d.version}`), udid, take);
+  return line;
 }
 
 // ---------- what to send ----------
@@ -257,6 +280,7 @@ async function openTab(kind) {
   localStorage.setItem("portkey-tab", kind);
   tabs();
   $("search").placeholder = "Chercher dans " + labelOf(kind).toLowerCase();
+  if (kind === "invite") return show();
   if (!cache[kind]) {
     $("films").replaceChildren(el("li", "empty", "Un instant…"));
     cache[kind] = await (await fetch(kind === "app" ? "/api/apps" : "/api/items?kind=" + kind)).json();
@@ -280,7 +304,20 @@ function tile(t) {
   return li;
 }
 
+// an invitation: for whom, then the link to send them
+function inviteForm() {
+  const li = el("li", "invite");
+  const name = el("input");
+  name.placeholder = "Pour qui ? (Léa, Papa…)";
+  name.setAttribute("aria-label", "Pour qui est l'invitation");
+  const go = button("t-btn t-main", "Créer l'invitation");
+  go.onclick = () => (name.value.trim() ? make("invite", name.value.trim(), "Invitation · " + name.value.trim(), go) : name.focus());
+  li.append(el("p", "", "Un lien pour installer l'app Media Server sur l'iPhone de quelqu'un : il enregistre d'abord son iPhone, puis l'installe quand une version est prête pour lui."), name, go);
+  return li;
+}
+
 function show() {
+  if (shown === "invite") return $("films").replaceChildren(inviteForm());
   const q = $("search").value.trim().toLowerCase();
   const list = $("films");
   list.classList.toggle("apps", shown === "app");
@@ -338,6 +375,7 @@ $("search").oninput = show;
   // the apps come after the library: asking each port takes a moment
   cache.app = await (await fetch("/api/apps")).json();
   if (cache.app.length) kinds.push({ kind: "app", label: "Apps" });
+  kinds.push({ kind: "invite", label: "Invitation à l'app" });
   if (wanted === "app" && cache.app.length) openTab("app");
   else tabs();
   setInterval(() => { if (!document.activeElement || document.activeElement.tagName !== "INPUT") refresh(); }, 30000);

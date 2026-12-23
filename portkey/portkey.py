@@ -13,6 +13,9 @@ answers:
 - /a/<token>: an app link. It leaves a cookie and sends the browser to /; from then on
   the door passes that browser's requests to the app (websockets too), until the link
   expires or is withdrawn.
+- /i/<token>: an invitation, for one person's iPhone: it registers the iPhone (its UDID,
+  through a configuration profile), then installs the d-mediaserver-mobile app once a build
+  for it is there (see invites.py).
 Anything else is a 404.
 
 What is offered follows what the server has. A kind of file shows when its folder is
@@ -44,6 +47,8 @@ import zipfile
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urljoin, urlsplit
+
+import invites
 
 DATA = os.environ.get("PORTKEY_DATA", "/data")
 STATE = os.environ.get("PORTKEY_STATE", "/state/links.json")
@@ -453,6 +458,11 @@ def prune(links, now=None):
 
 def aimed(kind, path):
     """What a new link to path holds besides its times. ValueError if there is no such thing."""
+    if kind == "invite":
+        name = path.strip()[:64] if isinstance(path, str) else ""
+        if not name:
+            raise ValueError("pour qui est l'invitation ?")
+        return {"kind": "invite", "path": name, "title": f"Invitation · {name}", "device": None}
     if kind == "app":
         app = next((a for a in apps() if a["name"] == path), None)
         if not app:
@@ -489,6 +499,15 @@ def withdraw(token, path=None):
 def alive(token, path=None, now=None):
     link = load(path).get(token)
     return link if link and link["expires"] > (now or time.time()) else None
+
+
+def received(token, device, path=None):
+    """Keeps the iPhone an invitation's profile answered with."""
+    with lock:
+        links = load(path)
+        if token in links:
+            links[token]["device"] = device
+            save(links, path)
 
 
 def counted(token, path=None):
@@ -776,6 +795,10 @@ class Public(BaseHTTPRequestHandler):
     def answer(self):
         head = self.command == "HEAD"
         path = self.path.split("?")[0]
+        invite = invites.ROUTE.match(path)
+        link = alive(invite.group(1)) if invite else None
+        if link and link["kind"] == "invite":
+            return self.invited(invite.group(1), invite.group(2), link, head)
         if self.command in ("GET", "HEAD"):
             m = LINK.match(path)
             link = alive(m.group(2)) if m else None
@@ -816,6 +839,37 @@ class Public(BaseHTTPRequestHandler):
         if what == "poster":
             return self.image(poster(link["kind"], link["path"]), head)
         self.file(token, link, files, int(what), head)
+
+    def invited(self, token, what, link, head):
+        """An invitation: its page, the profile, the iPhone's answer, the app."""
+        base = "https://" + self.headers.get("Host", "")
+        info = invites.build()
+        if what == "udid" and self.command == "POST":
+            return self.registered(token, base)
+        if self.command not in ("GET", "HEAD"):
+            return self.text(404, NOWHERE, head)
+        if what is None:
+            return self.text(200, invites.page(token, link, info, base), head, "text/html")
+        if what == "profile.mobileconfig":
+            return self.send(200, invites.profile(token, base), "application/x-apple-aspen-config", head)
+        if not invites.installable(link, info):
+            return self.text(404, NOWHERE, head)
+        if what == "manifest.plist":
+            return self.send(200, invites.manifest(token, base, info), "text/xml", head)
+        counted(token)
+        send_file(self, os.path.join(invites.APP_DIR, "app.ipa"), "Media Server.ipa", head)
+
+    def registered(self, token, base):
+        """iOS's answer to the profile: the iPhone is kept, Safari goes back to the page."""
+        length = int(self.headers.get("Content-Length") or 0)
+        device = invites.device_from(self.rfile.read(min(length, invites.MAX_REPLY)))
+        if not device:
+            return self.text(400, "Cet iPhone n'a pas pu être enregistré.")
+        received(token, device)
+        self.send_response(301)
+        self.send_header("Location", f"{base}/i/{token}")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def enter(self, token, link):
         """An app link opened: the cookie that lets the browser through, then the app."""
