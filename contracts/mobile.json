@@ -89,5 +89,20 @@
         }
       }
     }
+  },
+  "adhoc": {
+    "about": "The ad hoc build Portkey's invitations install: d-mediaserver-mobile's scripts/adhoc.sh puts app.ipa then app.json in the server's config/portkey/app (PORTKEY_APP in the container, /state/app), and portkey/invites.py reads them. An invitation offers the app only to an iPhone whose UDID is in udids.",
+    "folder": "config/portkey/app",
+    "files": {
+      "app.ipa": "the ad hoc IPA",
+      "app.json": {
+        "version": "CFBundleVersion, the build number",
+        "short": "CFBundleShortVersionString",
+        "bundle": "CFBundleIdentifier",
+        "udids": [
+          "the UDIDs of the build's provisioning profile"
+        ]
+      }
+    }
   }
 }
