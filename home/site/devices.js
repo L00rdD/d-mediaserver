@@ -1,9 +1,9 @@
 // Fills the Devices card: the members of the ZeroTier network the server is on, the ones
 // waiting for authorization first (the optional devices service, /devices/ through Caddy,
 // routes in contracts/mobile.json). A waiting device is let in with one click; the others
-// can be renamed or removed for good (they no longer show, even when still asking to join),
-// but the server itself. Only on an admin device (DEVICES_ADMINS): elsewhere the card is a
-// list. In the
+// can be renamed, made admins or no longer, or removed for good (they no longer show, even
+// when still asking to join), but the server itself. Only on an admin device: elsewhere the
+// card is a list. In the
 // d-mediaserver-mobile app (its user agent), a button opens the app's own settings through
 // its bridge. When the service does not answer, the card stays hidden.
 (async () => {
@@ -68,6 +68,10 @@
         if (name && name.trim()) await ask("rename", { node: d.node, name: name.trim() });
       }),
     );
+    if (!d.server && !(d.admin && d.self)) {
+      // an admin cannot drop itself: there is always one left
+      span.append(button(d.admin ? "Drop admin" : "Make admin", () => ask("admin", { node: d.node, admin: !d.admin })));
+    }
     if (!d.server) {
       span.append(
         button("Remove", async () => {
@@ -80,9 +84,10 @@
 
   const label = (d) => {
     const name = d.name || d.node;
+    const role = d.admin ? " · admin" : "";
     if (d.server) return `${name} · server`;
-    if (d.self) return `${name} · this device`;
-    return name;
+    if (d.self) return `${name}${role} · this device`;
+    return name + role;
   };
 
   const paint = (s) => {

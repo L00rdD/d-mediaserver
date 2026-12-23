@@ -21,10 +21,13 @@ services:
       # the server's own node, which cannot be forgotten: read from the host's ZeroTier
       # identity below, or given here when ZeroTier does not run on the host
       - ZEROTIER_SELF=${ZEROTIER_SELF:-}
-      # the nodes allowed to let in, rename and remove (comma separated); empty: any device
+      # the first admins, allowed to let in, rename, remove and make admins (comma separated
+      # nodes); then the card changes them, kept in config/devices/admins.json. None: any device
       - DEVICES_ADMINS=${DEVICES_ADMINS:-}
     volumes:
       - ./devices:/app:ro
+      # the admins as the card changes them (create config/devices before the first start)
+      - ./config/devices:/state
       # only the public half of the host's identity (its first field is the node's address)
       - ${ZEROTIER_IDENTITY:-/var/lib/zerotier-one/identity.public}:/zerotier/identity.public:ro
     restart: unless-stopped

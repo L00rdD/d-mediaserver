@@ -50,6 +50,11 @@ class FakeCentral:
 
 
 class Setup(unittest.TestCase):
+    def tmp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        return folder.name
+
     def setUp(self):
         self.central = FakeCentral([
             member(PI, "dpi", ip="172.28.165.96"),
@@ -62,6 +67,7 @@ class Setup(unittest.TestCase):
             mock.patch.object(devices, "NETWORK", NETWORK),
             mock.patch.object(devices, "TOKEN", "secret"),
             mock.patch.object(devices, "SELF", PI),
+            mock.patch.object(devices, "ADMINS_FILE", os.path.join(self.tmp(), "state", "admins.json")),
         ]
         for p in patches:
             p.start()
@@ -78,7 +84,7 @@ class Status(Setup):
         listed = {d["node"]: d for d in devices.status("172.28.150.190")["devices"]}
         self.assertEqual(listed["2e11346321"], {
             "node": "2e11346321", "name": "iPhone", "authorized": True, "ip": "172.28.150.190",
-            "app": "d-mediaserver-mobile/0.1.0", "lastSeen": 1798020000, "self": True, "server": False,
+            "app": "d-mediaserver-mobile/0.1.0", "lastSeen": 1798020000, "self": True, "server": False, "admin": False,
         })
         self.assertEqual(listed["4c5cd4244b"]["ip"], "")
         self.assertEqual(listed["4c5cd4244b"]["lastSeen"], 0)
@@ -164,6 +170,24 @@ class Admins(Setup):
         with mock.patch.object(devices, "ADMINS", set()):
             self.assertTrue(devices.admin("192.168.1.20"))
 
+    def test_the_list_the_card_changed_replaces_the_first_one(self):
+        devices.save_admins({"2e11346321"})
+        self.assertEqual(devices.admins(), {"2e11346321"})
+        self.assertTrue(devices.admin("172.28.150.190"))
+        self.assertFalse(devices.admin("172.28.115.163"))
+        listed = {d["node"]: d["admin"] for d in devices.status("172.28.150.190")["devices"]}
+        self.assertEqual((listed["2e11346321"], listed["a5d5c7f244"]), (True, False))
+
+    def test_a_broken_file_falls_back_on_the_first_list(self):
+        os.makedirs(os.path.dirname(devices.ADMINS_FILE), exist_ok=True)
+        for broken in ("{", '{"a": 1}'):
+            with open(devices.ADMINS_FILE, "w") as f:
+                f.write(broken)
+            self.assertEqual(devices.admins(), {"a5d5c7f244"})
+        with open(devices.ADMINS_FILE, "w") as f:
+            f.write('["2e11346321", "nope", 3]')
+        self.assertEqual(devices.admins(), {"2e11346321"})
+
 
 class AdminHttp(Admins):
     def setUp(self):
@@ -187,6 +211,29 @@ class AdminHttp(Admins):
         self.assertEqual(self.central.changes, [])
         self.assertEqual(self.post("/devices/api/authorize", {"node": "4c5cd4244b"}, "172.28.115.163"), 204)
         self.assertEqual(self.post("/devices/api/me", {"name": "iPhone", "app": "x"}, "172.28.150.190"), 204)
+
+    def test_an_admin_makes_and_drops_admins_but_not_itself(self):
+        mac, phone = "172.28.115.163", "172.28.150.190"
+        self.assertEqual(self.post("/devices/api/admin", {"node": "2e11346321", "admin": True}, phone), 403)
+        self.assertEqual(self.post("/devices/api/admin", {"node": "2e11346321", "admin": True}, mac), 204)
+        self.assertEqual(devices.admins(), {"a5d5c7f244", "2e11346321"})
+        self.assertEqual(self.post("/devices/api/admin", {"node": "a5d5c7f244", "admin": False}, mac), 400, "not itself")
+        self.assertEqual(self.post("/devices/api/admin", {"node": "a5d5c7f244", "admin": False}, phone), 204)
+        self.assertEqual(devices.admins(), {"2e11346321"})
+
+    def test_a_waiting_device_or_a_bad_body_is_no_admin(self):
+        mac = "172.28.115.163"
+        self.assertEqual(self.post("/devices/api/admin", {"node": "4c5cd4244b", "admin": True}, mac), 400)
+        self.assertEqual(self.post("/devices/api/admin", {"node": "2e11346321", "admin": "yes"}, mac), 400)
+        self.assertEqual(self.post("/devices/api/admin", {"node": "zz", "admin": True}, mac), 400)
+        self.assertEqual(devices.admins(), {"a5d5c7f244"})
+
+    def test_a_removed_device_is_no_longer_an_admin(self):
+        devices.save_admins({"a5d5c7f244", "2e11346321"})
+        self.assertEqual(self.post("/devices/api/forget", {"node": "2e11346321"}, "172.28.115.163"), 204)
+        self.assertEqual(devices.admins(), {"a5d5c7f244"})
+        self.assertEqual(self.post("/devices/api/forget", {"node": "4c5cd4244b"}, "172.28.115.163"), 204)
+        self.assertEqual(devices.admins(), {"a5d5c7f244"})
 
 
 class OwnNode(unittest.TestCase):

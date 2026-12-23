@@ -583,12 +583,12 @@
     .dressrosa dd { font-variant-numeric: tabular-nums; }
     .devices { grid-area: dv; animation-delay: 0.85s; }
     /* Devices card: hidden until the devices service answers on /devices/ (see devices.js) */
-    .devices .ss-list li { grid-template-columns: 1.4fr 1.1fr 1fr 12em; }
+    .devices .ss-list li { grid-template-columns: 1.4fr 1.1fr 1fr 20em; }
     /* the buttons' display would win over [hidden] */
     .devices [hidden] { display: none !important; }
     @media (max-width: 640px) { .devices .ss-list li { grid-template-columns: 1fr auto; } }
     .devices .ss-list li.waiting { color: var(--gold); }
-    .devices .errol-looks { display: inline-flex; gap: 6px; justify-content: flex-end; }
+    .devices .errol-looks { display: inline-flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
     .devices .dv-app { margin-top: 12px; }
 
     /* Portkey card: hidden until the film links answer on port 8589 (see portkey.js) */

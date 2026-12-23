@@ -30,7 +30,24 @@ test("the devices, the ones waiting first, as the service lists them", async () 
   assert.deepEqual(cells(rows[2]), ["iPhone · this device", "172.28.150.190", "app · 10 min ago"]);
   assert.deepEqual(buttons(rows[0]).map((b) => b.textContent), ["Let in"]);
   assert.deepEqual(buttons(rows[1]).map((b) => b.textContent), ["Rename"], "the server cannot be removed");
-  assert.deepEqual(buttons(rows[2]).map((b) => b.textContent), ["Rename", "Remove"]);
+  assert.deepEqual(buttons(rows[2]).map((b) => b.textContent), ["Rename", "Make admin", "Remove"]);
+});
+
+test("admins are marked, made and dropped, but not the device asking", async () => {
+  const mac = { ...phone, node: "a5d5c7f244", name: "Mac", self: false, admin: true };
+  const me = { ...phone, admin: true };
+  const { calls, part } = page({ id: "devices", answers: { [STATUS]: { admin: true, devices: [pi, me, mac, { ...phone, self: false }] }, "/devices/api/admin": {} } });
+  await run("devices.js");
+  const rows = part("list").children;
+  assert.deepEqual(cells(rows[1])[0], "iPhone · admin · this device");
+  assert.deepEqual(buttons(rows[1]).map((b) => b.textContent), ["Rename", "Remove"], "no dropping itself");
+  assert.deepEqual(cells(rows[2])[0], "Mac · admin");
+  assert.deepEqual(buttons(rows[2]).map((b) => b.textContent), ["Rename", "Drop admin", "Remove"]);
+  assert.deepEqual(buttons(rows[3]).map((b) => b.textContent), ["Rename", "Make admin", "Remove"]);
+  await buttons(rows[2])[1].fire("click", { preventDefault() {} });
+  await settle();
+  const post = calls.find((c) => c.url === "/devices/api/admin");
+  assert.deepEqual(JSON.parse(post.options.body), { node: "a5d5c7f244", admin: false });
 });
 
 test("the count when nobody waits", async () => {
@@ -84,7 +101,7 @@ test("renaming asks the name; an empty one changes nothing", async () => {
 test("removing asks first", async () => {
   const { calls, part } = page({ id: "devices", answers: { [STATUS]: { devices: [phone] }, "/devices/api/forget": {} } });
   await run("devices.js");
-  const remove = buttons(part("list").children[0])[1];
+  const remove = buttons(part("list").children[0]).find((b) => b.textContent === "Remove");
   window.confirm = () => false;
   await remove.fire("click", { preventDefault() {} });
   window.confirm = () => true;

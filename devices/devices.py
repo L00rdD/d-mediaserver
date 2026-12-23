@@ -7,10 +7,12 @@ as waiting. The app names the phone it runs on itself
 (POST /devices/api/me): the member is found by the ZeroTier address the request comes
 from, and its app is kept in the member's description.
 
-Only admin devices let in, rename and remove: DEVICES_ADMINS lists their nodes, and a device
-is known by the ZeroTier address it asks from (Caddy's X-Forwarded-For), so the home page must
-be opened at the server's ZeroTier address to administer. By the node and not by the name:
-a phone names itself. Without DEVICES_ADMINS, any device may.
+Only admin devices let in, rename, remove and make or drop admins. Their nodes are kept in
+ADMINS_FILE, started from DEVICES_ADMINS the first time; a device is known by the ZeroTier
+address it asks from (Caddy's X-Forwarded-For), so the home page must be opened at the
+server's ZeroTier address to administer. By the node and not by the name: a phone names
+itself. With no admin at all, any device may. An admin cannot drop itself: there is always
+one left.
 
 The routes are those of contracts/mobile.json ("devices"), served on DEVICES_PORT behind
 the home page (Caddy, /devices/). The server's own node (ZEROTIER_SELF, or the identity of
@@ -37,6 +39,8 @@ CACHE = float(os.environ.get("DEVICES_CACHE", "10"))  # seconds the member list 
 APP_PREFIX = "d-mediaserver-mobile/"  # contracts/mobile.json, userAgent.prefix
 NODE = re.compile(r"^[0-9a-f]{10}$")
 ADMINS = {n.strip().lower() for n in os.environ.get("DEVICES_ADMINS", "").split(",") if n.strip()}
+# the admin nodes as the card changes them; ADMINS until the first change
+ADMINS_FILE = os.environ.get("DEVICES_ADMINS_FILE", "/state/admins.json")
 
 cache = {"at": 0.0, "members": []}
 lock = threading.Lock()
@@ -102,8 +106,8 @@ def addresses(member):
     return (member.get("config") or {}).get("ipAssignments") or []
 
 
-def device(member, caller, own):
-    """A member as the card and the app see it (contracts/mobile.json)."""
+def device(member, caller, own, nodes=frozenset()):
+    """A member as the card and the app see it (contracts/mobile.json); nodes: the admins."""
     config = member.get("config") or {}
     description = member.get("description") or ""
     seen = member.get("lastSeen") or member.get("lastOnline") or 0
@@ -117,20 +121,40 @@ def device(member, caller, own):
         "lastSeen": int(seen / 1000),
         "self": caller in addresses(member),
         "server": node == own,
+        "admin": node in nodes,
     }
 
 
+def admins(path=None):
+    """The admin nodes: the file the card changes, DEVICES_ADMINS before its first change."""
+    try:
+        with open(path or ADMINS_FILE) as f:
+            nodes = json.load(f)
+    except (OSError, ValueError):
+        return set(ADMINS)
+    return {n for n in nodes if isinstance(n, str) and NODE.match(n)} if isinstance(nodes, list) else set(ADMINS)
+
+
+def save_admins(nodes, path=None):
+    path = path or ADMINS_FILE
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path + ".tmp", "w") as f:
+        json.dump(sorted(nodes), f)
+    os.replace(path + ".tmp", path)
+
+
 def admin(caller):
-    """Whether the device at the address caller may let in, rename and remove."""
-    if not ADMINS:
+    """Whether the device at the address caller may let in, rename, remove and make admins."""
+    nodes = admins()
+    if not nodes:
         return True
-    return any(caller in addresses(m) and m.get("nodeId") in ADMINS and (m.get("config") or {}).get("authorized")
+    return any(caller in addresses(m) and m.get("nodeId") in nodes and (m.get("config") or {}).get("authorized")
                for m in members())
 
 
 def status(caller):
-    own = own_node()
-    listed = [device(m, caller, own) for m in members() if not m.get("hidden")]
+    own, nodes = own_node(), admins()
+    listed = [device(m, caller, own, nodes) for m in members() if not m.get("hidden")]
     listed.sort(key=lambda d: (d["authorized"], not d["server"], d["name"].lower() or "~", d["node"]))
     return {"network": NETWORK, "admin": admin(caller), "devices": listed}
 
@@ -181,7 +205,34 @@ def forget(body):
     update(node, {"hidden": True, "config": {"authorized": False}})
 
 
-ACTIONS = {"/devices/api/authorize": authorize, "/devices/api/rename": rename, "/devices/api/forget": forget}
+def make_admin(body, caller):
+    """Makes a let-in device an admin, or drops one; not the device asking."""
+    node = known(body.get("node"))
+    wanted = body.get("admin")
+    if not isinstance(wanted, bool):
+        raise Refused(400, "admin: true or false")
+    member = next(m for m in members() if m.get("nodeId") == node)
+    if wanted and not (member.get("config") or {}).get("authorized"):
+        raise Refused(400, "let it in first")
+    if not wanted and caller in addresses(member):
+        raise Refused(400, "an admin cannot drop itself")
+    with lock:
+        nodes = admins()
+        save_admins(nodes | {node} if wanted else nodes - {node})
+
+
+def forget_admin(body, _caller):
+    """Removing a device takes its admin right away too."""
+    forget(body)
+    with lock:
+        nodes = admins()
+        if body["node"] in nodes:
+            save_admins(nodes - {body["node"]})
+
+
+# each action takes the request's body and the address of the admin device asking
+ACTIONS = {"/devices/api/authorize": lambda body, _: authorize(body), "/devices/api/rename": lambda body, _: rename(body),
+           "/devices/api/forget": forget_admin, "/devices/api/admin": make_admin}
 
 
 class Api(BaseHTTPRequestHandler):
@@ -242,9 +293,10 @@ class Api(BaseHTTPRequestHandler):
 
     def act(self, action):
         """An admin device's action; any other device is refused."""
-        if not admin(self.caller()):
-            raise Refused(403, "only an admin device may do this (DEVICES_ADMINS)")
-        action(self.body())
+        caller = self.caller()
+        if not admin(caller):
+            raise Refused(403, "only an admin device may do this")
+        action(self.body(), caller)
         self.answer(204)
 
 
