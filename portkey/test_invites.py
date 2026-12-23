@@ -127,6 +127,21 @@ class Doors(Base):
         self.assertEqual(self.ask(f"/i/{self.token}/app.ipa")[0], 404)
         self.assertNotIn(b"itms-services", self.ask(f"/i/{self.token}")[2])
 
+    def test_an_answer_in_chunks_is_read(self):
+        import http.client
+
+        body = answer_of()
+        conn = http.client.HTTPConnection(self.public.split("//")[1])
+        conn.putrequest("POST", f"/i/{self.token}/udid", skip_host=True)
+        conn.putheader("Host", "door.example")
+        conn.putheader("Transfer-Encoding", "chunked")
+        conn.endheaders()
+        for part in (body[:40], body[40:]):
+            conn.send(f"{len(part):x}\r\n".encode() + part + b"\r\n")
+        conn.send(b"0\r\n\r\n")
+        self.assertEqual(conn.getresponse().status, 301)
+        self.assertEqual(portkey.alive(self.token)["device"]["udid"], UDID)
+
     def test_a_bad_answer_is_refused(self):
         self.assertEqual(self.ask(f"/i/{self.token}/udid", b"nope")[0], 400)
         self.assertIsNone(portkey.alive(self.token)["device"])

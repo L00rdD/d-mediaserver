@@ -879,8 +879,11 @@ class Public(BaseHTTPRequestHandler):
 
     def registered(self, token, base):
         """iOS's answer to the profile: the iPhone is kept, Safari goes back to the page."""
-        length = int(self.headers.get("Content-Length") or 0)
-        device = invites.device_from(self.rfile.read(min(length, invites.MAX_REPLY)))
+        reply = self.body_of_request(invites.MAX_REPLY)
+        device = invites.device_from(reply)
+        print(f"invite {token[:6]}: iOS answered {len(reply)} bytes "
+              f"({self.headers.get('Content-Type')}, {self.headers.get('Transfer-Encoding') or 'length'}), "
+              f"{'an iPhone' if device else 'no iPhone in it'}", flush=True)
         if not device:
             return self.text(400, "Cet iPhone n'a pas pu être enregistré.")
         received(token, device)
@@ -888,6 +891,19 @@ class Public(BaseHTTPRequestHandler):
         self.send_header("Location", f"{base}/i/{token}")
         self.send_header("Content-Length", "0")
         self.end_headers()
+
+    def body_of_request(self, limit):
+        """The request's body, sent with its length or in chunks (iOS's profile answers may)."""
+        if "chunked" not in self.headers.get("Transfer-Encoding", "").lower():
+            return self.rfile.read(min(int(self.headers.get("Content-Length") or 0), limit))
+        body = b""
+        while len(body) < limit:
+            size = int(self.rfile.readline().split(b";")[0].strip() or b"0", 16)
+            if size == 0:
+                break
+            body += self.rfile.read(size)
+            self.rfile.readline()
+        return body[:limit]
 
     def enter(self, token, link):
         """An app link opened: the cookie that lets the browser through, then the app."""
