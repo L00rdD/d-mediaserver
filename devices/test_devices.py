@@ -57,11 +57,14 @@ class Setup(unittest.TestCase):
             member("4c5cd4244b", authorized=False, seen=0),
             member("2e11346321", "iPhone", ip="172.28.150.190", description="d-mediaserver-mobile/0.1.0"),
         ])
+        self.state = tempfile.mkdtemp()
         patches = [
             mock.patch.object(devices, "central", self.central),
             mock.patch.object(devices, "NETWORK", NETWORK),
             mock.patch.object(devices, "TOKEN", "secret"),
             mock.patch.object(devices, "SELF", PI),
+            mock.patch.object(devices, "STATE", os.path.join(self.state, "devices.json")),
+            mock.patch.object(devices, "door", lambda *a, **k: "https://door.example"),
         ]
         for p in patches:
             p.start()
@@ -223,6 +226,211 @@ class CentralCalls(unittest.TestCase):
         self.assertEqual(json.loads(seen[1][3]), {"name": "n"})
 
 
+class Arrivals(Setup):
+    """Someone far away: a link, a request from the app, a code by mail, the node let in."""
+
+    WAITING = "4c5cd4244b"
+
+    def setUp(self):
+        super().setUp()
+        self.mails = []
+        for name, value in (("SMTP_USER", "me@gmail.com"), ("SMTP_PASSWORD", "app-password")):
+            p = mock.patch.object(devices, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        self.token = devices.invite(now=1000)["url"].rsplit("/", 1)[1]
+
+    def mailer(self, to, code):
+        self.mails.append((to, code))
+
+    def request(self, node=WAITING, **body):
+        devices.ask(self.token, {"node": node, "name": "Pixel de Léa", "email": "lea@example.org", **body}, now=1100)
+
+    def code(self):
+        devices.send_code({"node": self.WAITING}, now=1200, mailer=self.mailer)
+        return self.mails[-1][1]
+
+    def refused(self, status, act):
+        with self.assertRaises(devices.Refused) as refused:
+            act()
+        self.assertEqual(refused.exception.status, status)
+
+    def test_the_whole_way_in(self):
+        self.request()
+        self.assertEqual(devices.where(self.token, self.WAITING, now=1150), {"state": "waiting"})
+        code = self.code()
+        self.assertEqual(self.mails, [("lea@example.org", code)])
+        self.assertRegex(code, r"^\d{6}$")
+        self.assertEqual(devices.where(self.token, self.WAITING, now=1250), {"state": "sent"})
+        devices.verify(self.token, {"node": self.WAITING, "code": code}, now=1300)
+        self.assertEqual(self.central.changes[-1], (self.WAITING, {"name": "Pixel de Léa", "config": {"authorized": True}}))
+        self.refused(404, lambda: devices.where(self.token, self.WAITING, now=1400))
+
+    def test_the_card_sees_the_link_and_the_request(self):
+        part = devices.arrivals(now=1100)
+        self.assertTrue(part["mail"])
+        self.assertEqual(part["links"], [{"url": f"https://door.example/j/{self.token}", "expires": 1000 + 24 * 3600}])
+        self.request()
+        self.code()
+        self.assertEqual(devices.arrivals(now=1300)["requests"], [
+            {"node": self.WAITING, "name": "Pixel de Léa", "email": "lea@example.org", "created": 1100, "sent": True}])
+        self.assertIn("requests", devices.status(""))
+
+    def test_a_request_needs_a_live_link_a_waiting_node_a_name_and_a_mail(self):
+        self.refused(400, lambda: self.request(email="nope"))
+        self.refused(400, lambda: self.request(name=" "))
+        self.refused(400, lambda: self.request(node="xyz"))
+        self.refused(409, lambda: self.request(node="a5d5c7f244"))  # already in
+        self.refused(409, lambda: self.request(node="ffffffffff"))  # not on the network
+        with self.assertRaises(devices.Refused):
+            devices.ask("b" * 32, {"node": self.WAITING, "name": "x", "email": "a@b.c"}, now=1100)
+
+    def test_one_link_is_for_one_person(self):
+        self.central.members["5555555555"] = member("5555555555", authorized=False)
+        self.request()
+        self.request()  # the same node asking again is fine
+        self.refused(409, lambda: self.request(node="5555555555"))
+
+    def test_a_wrong_code_counts_and_too_many_stop(self):
+        self.request()
+        code = self.code()
+        wrong = "000000" if code != "000000" else "111111"
+        for left in range(devices.TRIES - 1, -1, -1):
+            with self.assertRaises(devices.Refused) as refused:
+                devices.verify(self.token, {"node": self.WAITING, "code": wrong}, now=1300)
+            self.assertEqual(refused.exception.status, 403)
+            self.assertIn(f"{left} tries left", str(refused.exception))
+        self.refused(429, lambda: devices.verify(self.token, {"node": self.WAITING, "code": code}, now=1300))
+        self.code()  # a new code starts the count again
+
+    def test_a_code_expires_and_none_is_no_code(self):
+        self.request()
+        self.refused(410, lambda: devices.verify(self.token, {"node": self.WAITING, "code": "123456"}, now=1150))
+        code = self.code()
+        self.refused(410, lambda: devices.verify(self.token, {"node": self.WAITING, "code": code}, now=1200 + 16 * 60))
+
+    def test_no_code_without_a_request_or_a_mail_account(self):
+        self.refused(404, lambda: devices.send_code({"node": self.WAITING}, now=1200, mailer=self.mailer))
+        with mock.patch.object(devices, "SMTP_PASSWORD", ""):
+            self.refused(503, lambda: devices.send_code({"node": self.WAITING}, now=1200, mailer=self.mailer))
+
+    def test_an_expired_link_is_gone_with_its_request(self):
+        self.request()
+        later = 1000 + 25 * 3600
+        self.assertEqual(devices.arrivals(now=later), {"mail": True, "links": [], "requests": []})
+        self.refused(404, lambda: devices.where(self.token, self.WAITING, now=later))
+
+    def test_the_page_opens_the_app_set_up(self):
+        page = devices.arrival_page(self.token, "https://door.example")
+        self.assertIn("dmediaserver://join?", page)
+        self.assertIn(f"link={self.token}", page)
+        self.assertIn(f"network={NETWORK}", page)
+        self.assertIn("server=http%3A%2F%2F172.28.165.96%2F", page)
+        self.assertIn("door=https%3A%2F%2Fdoor.example", page)
+
+    def test_the_mail_goes_through_starttls_with_the_account(self):
+        calls = []
+
+        class Smtp:
+            def __init__(self, host, port, timeout):
+                calls.append(("open", host, port))
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def starttls(self):
+                calls.append(("starttls",))
+
+            def login(self, user, password):
+                calls.append(("login", user, password))
+
+            def send_message(self, message):
+                calls.append(("send", message["To"], message["Subject"], "123456" in message.get_content()))
+
+        with mock.patch.object(devices, "SMTP_FROM", "me@gmail.com"):
+            devices.send_mail("lea@example.org", "123456", sender=Smtp)
+        self.assertEqual(calls, [("open", "smtp.gmail.com", 587), ("starttls",), ("login", "me@gmail.com", "app-password"),
+                                 ("send", "lea@example.org", "Ton code pour rejoindre le serveur : 123456", True)])
+
+
+class Door(unittest.TestCase):
+    def test_the_tunnel_gives_its_hostname_or_nothing(self):
+        class Answer(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        self.assertEqual(devices.door(opener=lambda url, timeout: Answer(b'{"hostname": "x.trycloudflare.com"}')),
+                         "https://x.trycloudflare.com")
+        self.assertEqual(devices.door(opener=lambda url, timeout: Answer(b'{"hostname": ""}')), "")
+
+        def down(url, timeout):
+            raise OSError("no tunnel")
+
+        self.assertEqual(devices.door(opener=down), "")
+
+
+class ArrivalHttp(Arrivals):
+    """The arrival routes as the door passes them on."""
+
+    def setUp(self):
+        super().setUp()
+        clock = mock.patch.object(devices.time, "time", return_value=1150.0)  # the links' time
+        clock.start()
+        self.addCleanup(clock.stop)
+        self.server = devices.serve(port=0)
+        self.addCleanup(self.server.shutdown)
+        self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    def http(self, path, body=None):
+        data = None if body is None else json.dumps(body).encode()
+        request = urllib.request.Request(self.base + path, data=data, method="GET" if data is None else "POST")
+        try:
+            with urllib.request.urlopen(request) as answer:
+                return answer.status, answer.read().decode()
+        except urllib.error.HTTPError as error:
+            return error.code, error.read().decode()
+
+    def test_page_request_status_verify(self):
+        code, page = self.http(f"/devices/join/{self.token}")
+        self.assertEqual(code, 200)
+        self.assertIn("Ouvrir dans l'app", page)
+        self.assertEqual(self.http(f"/devices/join/{self.token}/request",
+                                   {"node": self.WAITING, "name": "Léa", "email": "lea@example.org"})[0], 204)
+        self.assertEqual(json.loads(self.http(f"/devices/join/{self.token}/status?node={self.WAITING}")[1]), {"state": "waiting"})
+        self.assertEqual(self.http(f"/devices/join/{self.token}/verify", {"node": self.WAITING, "code": "1"})[0], 410)
+        self.assertEqual(self.http(f"/devices/join/{self.token}/nope")[0], 404)
+        self.assertEqual(self.http("/devices/join/short")[0], 404)
+
+    def test_the_card_invites_and_sends_the_code(self):
+        code, made = self.http("/devices/api/invite", {})
+        self.assertEqual(code, 200)
+        self.assertTrue(json.loads(made)["url"].startswith("https://door.example/j/"))
+        self.request()
+        with mock.patch.object(devices, "send_mail", self.mailer):
+            self.assertEqual(self.http("/devices/api/send-code", {"node": self.WAITING})[0], 204)
+        self.assertEqual(len(self.mails), 1)
+
+    def test_a_mail_that_fails_is_a_502(self):
+        self.request()
+
+        def broken(to, code):
+            raise devices.smtplib.SMTPAuthenticationError(535, b"bad password")
+
+        with mock.patch.object(devices, "send_mail", broken):
+            code, answer = self.http("/devices/api/send-code", {"node": self.WAITING})
+        self.assertEqual(code, 502)
+        self.assertIn("mail", answer)
+
+    def test_a_page_for_a_dead_link_is_a_404(self):
+        self.assertEqual(self.http(f"/devices/join/{'c' * 32}")[0], 404)
+
+
 class Contract(unittest.TestCase):
     """The service keeps to contracts/mobile.json"""
 
@@ -232,7 +440,8 @@ class Contract(unittest.TestCase):
 
     def test_every_route_of_the_contract_is_served(self):
         routes = self.contract["devices"]["routes"]
-        served = {"GET /devices/api/status.json", "POST /devices/api/me"} | {f"POST {p}" for p in devices.ACTIONS}
+        served = {"GET /devices/api/status.json", "POST /devices/api/me", "POST /devices/api/invite"} | {
+            f"POST {p}" for p in devices.ACTIONS}
         self.assertEqual(set(routes), served)
 
     def test_a_device_has_the_fields_of_the_contract(self):

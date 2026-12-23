@@ -11,11 +11,19 @@ const waiting = { node: "4c5cd4244b", name: "", authorized: false, ip: "", app: 
 const cells = (li) => li.children.slice(0, 3).map((c) => c.textContent);
 const buttons = (li) => li.children[3].children;
 
+const copied = [];
 function userAgent(ua) {
-  Object.defineProperty(globalThis, "navigator", { value: { userAgent: ua }, configurable: true, writable: true });
+  const clipboard = { writeText: async (text) => copied.push(text) };
+  Object.defineProperty(globalThis, "navigator", { value: { userAgent: ua, clipboard }, configurable: true, writable: true });
 }
 
-test.beforeEach(() => userAgent("Mozilla/5.0 Safari"));
+test.beforeEach(() => {
+  copied.length = 0;
+  userAgent("Mozilla/5.0 Safari");
+});
+
+const request = { node: "4c5cd4244b", name: "Léa", email: "lea@example.org", created: now() - 60, sent: false };
+const link = { url: "https://door.trycloudflare.com/j/abc", expires: now() + 5 * 3600 + 30 };
 
 test("the devices, the ones waiting first, as the service lists them", async () => {
   const { card, text, part } = page({ id: "devices", answers: { [STATUS]: { network: "233ccaac27a3aff2", devices: [waiting, pi, phone] } } });
@@ -159,4 +167,54 @@ test("the card keeps to contracts/mobile.json", () => {
     const name = route.split("/devices/api/")[1];
     assert.ok(source.includes(`"${name}"`), route);
   }
+});
+
+test("the requests wait for their code, and the links for someone", async () => {
+  const { part } = page({ id: "devices", answers: { [STATUS]: { devices: [pi], mail: true, requests: [request, { ...request, node: "5555555555", sent: true }], links: [link, { url: "", expires: now() + 600 }] } } });
+  await run("devices.js");
+  const rows = part("arrivals").children;
+  assert.deepEqual(cells(rows[0]), ["Léa", "lea@example.org", "4c5cd4244b · asks to join"]);
+  assert.deepEqual(buttons(rows[0]).map((b) => b.textContent), ["Send code"]);
+  assert.deepEqual(cells(rows[1]), ["Léa", "lea@example.org", "5555555555 · code sent"]);
+  assert.deepEqual(buttons(rows[1]).map((b) => b.textContent), ["Resend"]);
+  assert.deepEqual(cells(rows[2]), ["Arrival link", "door.trycloudflare.com/j/abc", "5 h left"]);
+  assert.deepEqual(cells(rows[3]), ["Arrival link", "tunnel down", "10 min left"]);
+  assert.deepEqual(buttons(rows[3]), [], "nothing to copy without a tunnel");
+});
+
+test("sending the code posts the request's node; without a mail account there is no button", async () => {
+  let p = page({ id: "devices", answers: { [STATUS]: { devices: [pi], mail: true, requests: [request], links: [] }, "/devices/api/send-code": {} } });
+  await run("devices.js");
+  await buttons(p.part("arrivals").children[0])[0].fire("click", { preventDefault() {} });
+  await settle();
+  const post = p.calls.find((c) => c.url === "/devices/api/send-code");
+  assert.deepEqual(JSON.parse(post.options.body), { node: "4c5cd4244b" });
+  p = page({ id: "devices", answers: { [STATUS]: { devices: [pi], mail: false, requests: [request], links: [] } } });
+  await run("devices.js");
+  assert.equal(p.part("arrivals").children[0].children[3].children[0].textContent, "no mail account");
+});
+
+test("a link is copied, and a new one is made and copied at once", async () => {
+  const p = page({ id: "devices", answers: { [STATUS]: { devices: [pi], mail: true, requests: [], links: [link] }, "/devices/api/invite": { url: "https://door/j/new", expires: now() + 86400 } } });
+  await run("devices.js");
+  await buttons(p.part("arrivals").children[0])[0].fire("click", { preventDefault() {} });
+  await p.part("invite").fire("click", { preventDefault() {} });
+  await settle();
+  assert.deepEqual(copied, [link.url, "https://door/j/new"]);
+  assert.ok(p.calls.some((c) => c.url === "/devices/api/invite" && c.options.method === "POST"));
+});
+
+test("a refused invite copies nothing", async () => {
+  const p = page({ id: "devices", answers: { [STATUS]: { devices: [pi] }, "/devices/api/invite": 502 } });
+  await run("devices.js");
+  await p.part("invite").fire("click", { preventDefault() {} });
+  await settle();
+  assert.deepEqual(copied, []);
+});
+
+test("an older service without arrivals still fills the card", async () => {
+  const { part, card } = page({ id: "devices", missing: ["arrivals", "invite"], answers: { [STATUS]: { devices: [pi] } } });
+  await run("devices.js");
+  assert.equal(card.hidden, false);
+  assert.equal(part("list").children.length, 1);
 });

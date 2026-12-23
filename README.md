@@ -590,6 +590,15 @@ ZEROTIER_NETWORK=233ccaac27a3aff2   # your network's id
 
 The server's own node is read from the host's ZeroTier identity (`/var/lib/zerotier-one/identity.public`). When ZeroTier does not run on the host itself, give it instead with `ZEROTIER_SELF=<node>` and `ZEROTIER_IDENTITY=/dev/null`.
 
+**Someone far away** joins with an **arrival link**. *Arrival link* on the card makes one (it lasts a day, for one person, and is copied at once): send it to them. It opens a page on Portkey's tunnel (so Portkey must be on, see [Portkey Links](#-portkey-links-optional)) whose button opens the app already set up. Their app starts its node and leaves a request with their name and mail, which shows on the card; **Send code** mails them a code, and once they type it in the app their phone is let in and named, with no *Let in* to click. A request is only taken from a phone really waiting on the network, a code lasts 15 minutes and takes 5 tries. The mails go through a Gmail account with an [app password](https://myaccount.google.com/apppasswords):
+
+```bash
+SMTP_USER=you@gmail.com
+SMTP_PASSWORD=...   # the app password, not the account's
+```
+
+Like Portkey's links, an arrival link stops working when the tunnel restarts; the card then shows it under the new address.
+
 Anyone who can open the home page can let a device in from the card, like the other buttons of the page: keep the home page on the home network and the ZeroTier network.
 
 ## 🎮 Video Games (optional)

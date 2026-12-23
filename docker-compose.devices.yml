@@ -4,10 +4,16 @@
 # app names the phone it runs on by itself. Everything goes through ZeroTier Central's
 # API, with a token of the network's owner (my.zerotier.com, Account, API Access Tokens).
 # Reached behind the home page, /devices/ (no port of its own).
+# Someone far away joins with an arrival link from the card: it goes through Portkey's
+# tunnel (docker-compose.portkey.yml), whose public door passes the arrival on to this
+# service, and the code that lets their phone in is mailed through a Gmail account (an app
+# password: myaccount.google.com/apppasswords).
 # Switch it on in .env:
 #   COMPOSE_FILE=...:docker-compose.devices.yml
 #   ZEROTIER_API_TOKEN=...
 #   ZEROTIER_NETWORK=<the network id, 16 hex digits>
+#   SMTP_USER=you@gmail.com     # for the arrival codes
+#   SMTP_PASSWORD=<the app password>
 services:
   devices:
     image: python:3-alpine
@@ -21,8 +27,16 @@ services:
       # the server's own node, which cannot be forgotten: read from the host's ZeroTier
       # identity below, or given here when ZeroTier does not run on the host
       - ZEROTIER_SELF=${ZEROTIER_SELF:-}
+      # the codes of the arrivals, by mail (Gmail by default)
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - SMTP_HOST=${SMTP_HOST:-smtp.gmail.com}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - ARRIVAL_HOURS=${ARRIVAL_HOURS:-24}
     volumes:
       - ./devices:/app:ro
+      # the arrival links and the requests waiting for their code
+      - ./config/devices:/state
       # only the public half of the host's identity (its first field is the node's address)
       - ${ZEROTIER_IDENTITY:-/var/lib/zerotier-one/identity.public}:/zerotier/identity.public:ro
     restart: unless-stopped

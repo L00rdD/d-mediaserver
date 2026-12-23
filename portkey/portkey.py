@@ -13,6 +13,9 @@ answers:
 - /a/<token>: an app link. It leaves a cookie and sends the browser to /; from then on
   the door passes that browser's requests to the app (websockets too), until the link
   expires or is withdrawn.
+- /j/<link>, /j/<link>/request, /status, /verify: an arrival on the ZeroTier network,
+  passed on to the optional devices service (DEVICES_URL, /devices/join/…), which knows
+  its links (see devices/devices.py and contracts/mobile.json, "arrival").
 Anything else is a 404.
 
 What is offered follows what the server has. A kind of file shows when its folder is
@@ -55,6 +58,7 @@ TUNNEL = os.environ.get("PORTKEY_TUNNEL", "http://portkey-tunnel:2000/quicktunne
 SERVICES = os.environ.get("PORTKEY_SERVICES", "/status/services.json")
 # where the apps' published ports are reached from inside the container
 HOST = os.environ.get("PORTKEY_HOST", "host.docker.internal")
+DEVICES = os.environ.get("DEVICES_URL", "devices:8591")  # host:port of the devices service
 # containers never offered as apps, by name
 HIDE = {n.strip() for n in os.environ.get("PORTKEY_HIDE", "portkey,home").split(",") if n.strip()}
 HOURS = (1, 6, 24, 48, 168)  # what the admin page offers; 168 = a week
@@ -79,6 +83,8 @@ LABELS = {
 }
 CHUNK = 1 << 20
 LINK = re.compile(r"^/([da])/([A-Za-z0-9_-]{20,64})(?:/(\d+|poster))?/?$")
+# an arrival on the ZeroTier network, for the devices service: only these four
+ARRIVAL = re.compile(r"^/j/([A-Za-z0-9_-]{20,64})(/request|/status|/verify)?/?$")
 PUBLISHED = re.compile(r"(?:0\.0\.0\.0|\[::\]):(\d+)->\d+/tcp")
 ICON_TAG = re.compile(r"<link[^>]+rel=[\"'][^\"']*icon[^\"']*[\"'][^>]*>", re.I)
 HREF = re.compile(r"href=[\"']([^\"']+)[\"']", re.I)
@@ -641,6 +647,28 @@ def proxy(handler, link):
     conn.close()
 
 
+def arrival(handler, match):
+    """Passes an arrival's request to the devices service, at /devices/join/…; a 404 while
+    that service is off."""
+    query = handler.path.partition("?")[2]
+    path = f"/devices/join/{match.group(1)}{match.group(2) or ''}" + (f"?{query}" if query else "")
+    length = int(handler.headers.get("Content-Length") or 0)
+    body = handler.rfile.read(min(length, 4096)) if length else None
+    host, _, port = DEVICES.partition(":")
+    conn = http.client.HTTPConnection(host, int(port or 80), timeout=30)
+    try:
+        conn.request(handler.command, path, body=body, headers={
+            "Content-Type": handler.headers.get("Content-Type", "application/json"),
+            "X-Forwarded-For": handler.headers.get("Cf-Connecting-Ip") or handler.client_address[0],
+        })
+        answer = conn.getresponse()
+    except (OSError, http.client.HTTPException):
+        conn.close()
+        return handler.text(404, NOWHERE, handler.command == "HEAD")
+    relay(handler, answer)
+    conn.close()
+
+
 def relay(handler, answer):
     """Sends the app's answer back as it comes."""
     handler.send_response(answer.status, answer.reason)
@@ -783,6 +811,9 @@ class Public(BaseHTTPRequestHandler):
                 return self.opened(m.groups(), link, head)
             if self.asset(path, head):
                 return
+        m = ARRIVAL.match(path)
+        if m and self.command in ("GET", "HEAD", "POST"):
+            return arrival(self, m)
         session = self.session()
         if session:
             return proxy(self, session)

@@ -746,7 +746,8 @@
     @media (max-width: 640px) { .devices .ss-list li { grid-template-columns: 1fr auto; } }
     .devices .ss-list li.waiting { color: var(--yellow); }
     .devices .errol-looks { display: inline-flex; gap: 6px; justify-content: flex-end; }
-    .devices .dv-app { margin-top: 12px; }
+    .devices .dv-foot { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .devices .dv-arrivals:empty { display: none; }
   </style>
   <script>
     // The boot sequence only plays on the first visit of the tab session
@@ -866,7 +867,8 @@
     <div class="bot devices" id="devices" role="group" hidden aria-label="Devices of the ZeroTier network: let in the ones waiting, rename, remove">
       <div class="bot-head"><span>17</span><span class="name">Devices</span><span data-dv="state"></span></div>
       <ul class="ss-list" data-dv="list"></ul>
-      <span class="errol-looks dv-app" data-dv="app" hidden><button type="button">App settings</button></span>
+      <ul class="ss-list dv-arrivals" data-dv="arrivals"></ul>
+      <div class="dv-foot"><span class="errol-looks"><button type="button" data-dv="invite">Arrival link</button></span><span class="errol-looks" data-dv="app" hidden><button type="button">App settings</button></span></div>
     </div>
 
 

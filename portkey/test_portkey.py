@@ -686,6 +686,75 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+class FakeDevices(BaseHTTPRequestHandler):
+    """The devices service: answers what it was asked, as JSON."""
+    seen = []
+
+    def log_message(self, *a):
+        pass
+
+    def reply(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        body = self.rfile.read(length).decode() if length else ""
+        FakeDevices.seen.append((self.command, self.path, body, self.headers.get("X-Forwarded-For")))
+        data = json.dumps({"path": self.path}).encode()
+        self.send_response(200 if "status" in self.path or self.command == "GET" else 204)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data) if self.command == "GET" else 0))
+        self.end_headers()
+        if self.command == "GET":
+            self.wfile.write(data)
+
+    do_GET = do_POST = reply
+
+
+class Arrival(unittest.TestCase):
+    """The public door passes arrivals on to the devices service, and nothing else."""
+
+    TOKEN = "a" * 32
+
+    def setUp(self):
+        FakeDevices.seen = []
+        devices = serve(self, FakeDevices)
+        patch = mock.patch.object(portkey, "DEVICES", f"127.0.0.1:{devices}")
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.public = f"http://127.0.0.1:{serve(self, portkey.Public)}"
+
+    def ask(self, path, body=None):
+        request = urllib.request.Request(self.public + path, data=body, method="POST" if body else "GET",
+                                         headers={"Cf-Connecting-Ip": "203.0.113.9", "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(request) as answer:
+                return answer.status, answer.read()
+        except urllib.error.HTTPError as error:
+            return error.code, error.read()
+
+    def test_the_page_and_the_status_go_to_the_service(self):
+        self.assertEqual(self.ask(f"/j/{self.TOKEN}")[0], 200)
+        self.assertEqual(self.ask(f"/j/{self.TOKEN}/status?node=2e11346321")[0], 200)
+        self.assertEqual([s[1] for s in FakeDevices.seen],
+                         [f"/devices/join/{self.TOKEN}", f"/devices/join/{self.TOKEN}/status?node=2e11346321"])
+        self.assertEqual(FakeDevices.seen[0][3], "203.0.113.9")
+
+    def test_a_request_and_a_code_go_with_their_body(self):
+        self.assertEqual(self.ask(f"/j/{self.TOKEN}/request", b'{"node": "2e11346321"}')[0], 204)
+        self.assertEqual(self.ask(f"/j/{self.TOKEN}/verify", b'{"code": "123456"}')[0], 204)
+        self.assertEqual([(s[0], s[1], s[2]) for s in FakeDevices.seen], [
+            ("POST", f"/devices/join/{self.TOKEN}/request", '{"node": "2e11346321"}'),
+            ("POST", f"/devices/join/{self.TOKEN}/verify", '{"code": "123456"}'),
+        ])
+
+    def test_nothing_else_of_the_service_is_reached(self):
+        for path in [f"/j/{self.TOKEN}/../api/status.json", "/j/short", f"/j/{self.TOKEN}/invite", "/devices/api/status.json"]:
+            self.assertEqual(self.ask(path)[0], 404, path)
+        self.assertEqual(FakeDevices.seen, [])
+
+    def test_without_the_service_an_arrival_is_a_404(self):
+        with mock.patch.object(portkey, "DEVICES", "127.0.0.1:9"):
+            self.assertEqual(self.ask(f"/j/{self.TOKEN}")[0], 404)
+
+
 class Main(unittest.TestCase):
     def test_main_opens_both_doors(self):
         with mock.patch.object(portkey, "ThreadingHTTPServer") as server, \

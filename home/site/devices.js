@@ -3,7 +3,9 @@
 // routes in contracts/mobile.json). A waiting device is let in with one click; the others
 // can be renamed or have their authorization taken away, but the server itself. In the
 // d-mediaserver-mobile app (its user agent), a button opens the app's own settings through
-// its bridge. When the service does not answer, the card stays hidden.
+// its bridge. For someone far away, "Arrival link" makes a link to send them; their app
+// leaves a request (name, mail) that shows here, and "Send code" mails them the code that
+// lets their phone in. When the service does not answer, the card stays hidden.
 (async () => {
   const card = document.getElementById("devices");
   if (!card) return;
@@ -83,6 +85,42 @@
     return name;
   };
 
+  // "in 5 h", "in 40 min"
+  const until = (seconds) => {
+    const m = Math.max(0, Math.round((seconds - Date.now() / 1000) / 60));
+    return m < 60 ? `${m} min left` : `${Math.floor(m / 60)} h left`;
+  };
+
+  const copier = (url) =>
+    button("Copy", async () => {
+      await navigator.clipboard.writeText(url);
+    });
+
+  // The arrivals: the requests waiting for a code, then the links waiting for someone
+  const paintArrivals = (s) => {
+    const list = card.querySelector('[data-dv="arrivals"]');
+    if (!list) return;
+    list.textContent = "";
+    for (const r of s.requests || []) {
+      const li = el("li");
+      li.classList.add("waiting");
+      const act = el("span");
+      act.className = "errol-looks";
+      if (s.mail) act.append(button(r.sent ? "Resend" : "Send code", () => ask("send-code", { node: r.node })));
+      else act.append(el("span", "no mail account"));
+      li.append(el("span", r.name), el("span", r.email), el("span", r.sent ? `${r.node} · code sent` : `${r.node} · asks to join`), act);
+      list.append(li);
+    }
+    for (const l of s.links || []) {
+      const li = el("li");
+      const act = el("span");
+      act.className = "errol-looks";
+      if (l.url) act.append(copier(l.url));
+      li.append(el("span", "Arrival link"), el("span", l.url ? l.url.replace(/^https:\/\//, "") : "tunnel down"), el("span", until(l.expires)), act);
+      list.append(li);
+    }
+  };
+
   const paint = (s) => {
     const waiting = s.devices.filter((d) => !d.authorized).length;
     const n = s.devices.length - waiting;
@@ -96,6 +134,7 @@
       li.append(el("span", label(d)), el("span", d.authorized ? d.ip : `${d.node} · waiting`), el("span", d.app ? `app · ${ago(d.lastSeen)}` : ago(d.lastSeen)), actions(d));
       list.append(li);
     }
+    paintArrivals(s);
   };
 
   const refresh = async () => {
@@ -108,6 +147,17 @@
     paint(await ask("status.json"));
   } catch {
     return;
+  }
+  const invite = card.querySelector('[data-dv="invite"]');
+  if (invite) {
+    invite.addEventListener("click", async (event) => {
+      event.preventDefault();
+      try {
+        const made = await ask("invite", {});
+        if (made && made.url) await navigator.clipboard.writeText(made.url);
+      } catch {}
+      await refresh();
+    });
   }
   const settings = card.querySelector('[data-dv="app"]');
   if (settings && inApp) {
