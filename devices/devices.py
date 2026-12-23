@@ -49,6 +49,8 @@ def central(path, body=None, opener=urllib.request.urlopen):
     data = None if body is None else json.dumps(body).encode()
     request = urllib.request.Request(CENTRAL + path, data=data, method="GET" if body is None else "POST")
     request.add_header("Authorization", f"token {TOKEN}")
+    # the firewall in front of the API answers 403 to Python's default user agent
+    request.add_header("User-Agent", "d-mediaserver-devices")
     if data is not None:
         request.add_header("Content-Type", "application/json")
     with opener(request, timeout=10) as answer:

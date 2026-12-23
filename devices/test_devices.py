@@ -212,6 +212,7 @@ class CentralCalls(unittest.TestCase):
 
         def opener(request, timeout):
             seen.append((request.get_method(), request.full_url, request.get_header("Authorization"), request.data))
+            self.assertEqual(request.get_header("User-agent"), "d-mediaserver-devices")
             return Answer(b'{"ok": true}')
 
         with mock.patch.object(devices, "TOKEN", "secret"), mock.patch.object(devices, "CENTRAL", "https://central"):
