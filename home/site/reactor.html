@@ -258,6 +258,7 @@
         "p3 reactor p4"
         "sto sto sto"
         "qt qt qt"
+        "dv dv dv"
         "bot bot bot"
         "mand mand mand"
         "kp kp kp"
@@ -580,6 +581,13 @@
     /* Dressrosa card: hidden until the wardrobe answers on port 8686 (see dressrosa.js) */
     .dressrosa { grid-area: dr; animation-delay: 0.85s; }
     .dressrosa dd { font-variant-numeric: tabular-nums; }
+    .devices { grid-area: dv; animation-delay: 0.85s; }
+    /* Devices card: hidden until the devices service answers on /devices/ (see devices.js) */
+    .devices .ss-list li { grid-template-columns: 1.4fr 1.1fr 1fr auto; }
+    .devices .ss-list li.waiting { color: var(--gold); }
+    .devices .errol-looks { display: inline-flex; gap: 6px; justify-content: flex-end; }
+    .devices .dv-app { margin-top: 12px; }
+
     /* Portkey card: hidden until the film links answer on port 8589 (see portkey.js) */
     .portkey { grid-area: po; animation-delay: 0.9s; }
     .portkey dd { font-variant-numeric: tabular-nums; }
@@ -658,6 +666,7 @@
           "p3 p4"
           "sto sto"
           "qt qt"
+          "dv dv"
           "bot bot"
           "mand mand"
           "kp kp"
@@ -683,7 +692,7 @@
       .search button { flex: 1; padding: 0 6px; letter-spacing: 0.1em; white-space: nowrap; }
       main {
         grid-template-columns: minmax(0, 1fr);
-        grid-template-areas: "search" "reactor" "p1" "p2" "p3" "p4" "sto" "qt" "bot" "mand" "kp" "mg" "kb" "dr" "po" "lp" "bf" "er" "cb" "pr";
+        grid-template-areas: "search" "reactor" "p1" "p2" "p3" "p4" "sto" "qt" "dv" "bot" "mand" "kp" "mg" "kb" "dr" "po" "lp" "bf" "er" "cb" "pr";
       }
       h1 { font-size: 1.1rem; }
       .jarvis { align-items: flex-start; flex-wrap: wrap; gap: 8px 12px; }
@@ -816,6 +825,12 @@
       <span class="tag"><i>12</i> // Turtle <span>downloads</span></span>
       <div class="errol-row"><span data-qt="state">–</span><span class="errol-looks" role="group" aria-label="Turtle mode"><button type="button" data-qt-mode="auto">Auto</button><button type="button" data-qt-mode="on">On</button><button type="button" data-qt-mode="off">Off</button></span></div>
       <span class="quiet-why" data-qt="why"></span>
+    </div>
+
+    <div class="panel bot devices" id="devices" role="group" hidden aria-label="Devices of the ZeroTier network: let in the ones waiting, rename, remove">
+      <span class="tag"><i>17</i> // Devices <span data-dv="state"></span></span>
+      <ul class="ss-list" data-dv="list"></ul>
+      <span class="errol-looks dv-app" data-dv="app" hidden><button type="button">App settings</button></span>
     </div>
 
 
@@ -1001,6 +1016,7 @@
   <script src="/services.js" defer></script>
   <script src="/errol.js" defer></script>
   <script src="/quiet.js" defer></script>
+  <script src="/devices.js" defer></script>
   <script src="/cerebro.js" defer></script>
   <script src="/printer.js" defer></script>
 </body>

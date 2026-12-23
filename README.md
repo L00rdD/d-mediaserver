@@ -29,6 +29,7 @@ Options, each one off until you turn it on:
 | [One Piece scans](#%EF%B8%8F-one-piece-scans-optional) | A home page card and a Discord post for each new chapter. | 2 lines in `.env` |
 | [Video games](#-video-games-optional) | Kirby: a catalogue per console (Switch, Nintendo, PlayStation, Xbox, Sega, retro, PC), searched and downloaded like films. | 2 lines in `.env` |
 | [Portkey links](#-portkey-links-optional) | Portkey: a link that sends a film, a series, a manga, a game or one of the server's apps to anyone, until it expires. | 1 line in `.env` |
+| [ZeroTier devices](#%EF%B8%8F-zerotier-devices-optional) | A home page card that lets new devices into the ZeroTier network and names them; the phone app names itself. | 3 lines in `.env` |
 | [Resin printer](#%EF%B8%8F-resin-printer-optional) | A home page card that shows while the Anycubic printer is on, with the print going on. | 2 lines in `.env` |
 | [No login at home](#-passwords) | Radarr, Sonarr and Prowlarr open without a password on the home network. | 1 line in `.env` |
 
@@ -572,6 +573,24 @@ The tunnel's address changes when it restarts (an update, a reboot of the Pi): a
 ```bash
 COMPOSE_FILE=...:docker-compose.portkey.yml
 ```
+
+## 🛰️ ZeroTier Devices (optional)
+
+When the server is reached through a private [ZeroTier](https://www.zerotier.com) network, a **Devices** card on the home page lists the network's members: the ones waiting to be let in first, then the server, then the others by name, each with its address and when it was last seen. **Let in** authorizes a waiting device at once, **Rename** names one, **Remove** takes its authorization away (never the server's own). It saves a trip to ZeroTier Central every time a new phone or laptop joins.
+
+A phone running the companion app, d-mediaserver-mobile, needs no ZeroTier app nor VPN: the app is a ZeroTier node of its own around the home page. Once let in, it names itself on the card (*iPhone de David · app*), and on that phone the card has an **App settings** button. What the app and the server agree on (its user agent, the messages of its bridge, the routes below) is written in [`contracts/mobile.json`](contracts/mobile.json).
+
+The card asks a small `devices` container, behind the home page at `/devices/` (no port of its own), which talks to ZeroTier Central's API with a token of the network's owner: on [my.zerotier.com](https://my.zerotier.com), *Account*, *API Access Tokens*. The token stays in `.env` on the server. Switch it on in `.env`:
+
+```bash
+COMPOSE_FILE=...:docker-compose.devices.yml
+ZEROTIER_API_TOKEN=...
+ZEROTIER_NETWORK=233ccaac27a3aff2   # your network's id
+```
+
+The server's own node is read from the host's ZeroTier identity (`/var/lib/zerotier-one/identity.public`). When ZeroTier does not run on the host itself, give it instead with `ZEROTIER_SELF=<node>` and `ZEROTIER_IDENTITY=/dev/null`.
+
+Anyone who can open the home page can let a device in from the card, like the other buttons of the page: keep the home page on the home network and the ZeroTier network.
 
 ## 🎮 Video Games (optional)
 

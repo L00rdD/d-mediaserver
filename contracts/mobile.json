@@ -1,0 +1,63 @@
+{
+  "about": "What d-mediaserver (the server: home page, devices service) and d-mediaserver-mobile (the app) agree on. The reference copy is d-mediaserver/contracts/mobile.json; d-mediaserver-mobile/contract/mobile.json is the same file. Change both together (skill sync-mediaserver), then run both sides' tests.",
+  "version": 1,
+  "userAgent": {
+    "about": "The app's web view adds this at the end of its user agent: a page tells it runs in the app by finding the prefix.",
+    "prefix": "d-mediaserver-mobile/",
+    "example": "d-mediaserver-mobile/0.1.0"
+  },
+  "bridge": {
+    "about": "A page of the home page's origin (main frame only) sends the app a JSON text with window.mediaserverApp.postMessage(JSON.stringify(message)). The app ignores types it does not know.",
+    "object": "mediaserverApp",
+    "method": "postMessage",
+    "messages": {
+      "settings": {
+        "about": "Opens the app's setup: server, ZeroTier network, this phone's name.",
+        "fields": {}
+      }
+    }
+  },
+  "devices": {
+    "about": "The optional devices service of the server, behind the home page (Caddy) under /devices/. It lists the members of the ZeroTier network through ZeroTier Central's API, authorizes and names them. Every route answers 404 when the service is off.",
+    "routes": {
+      "GET /devices/api/status.json": {
+        "about": "The network's members, the ones waiting for authorization first.",
+        "answer": {
+          "network": "16 hex digits",
+          "devices": [
+            {
+              "node": "10 hex digits",
+              "name": "string, empty when unnamed",
+              "authorized": "boolean",
+              "ip": "string, empty before authorization",
+              "app": "string, the app's user agent when the device announced itself, empty otherwise",
+              "lastSeen": "seconds since 1970, 0 when never seen",
+              "self": "boolean, true for the device asking",
+              "server": "boolean, true for the server's own node (it cannot be forgotten)"
+            }
+          ]
+        }
+      },
+      "POST /devices/api/me": {
+        "about": "The app names the device it runs on, found by the ZeroTier address the request comes from.",
+        "body": { "name": "string", "app": "string, the app's user agent" },
+        "answers": { "204": "named", "400": "no name", "404": "the address is no member of the network" }
+      },
+      "POST /devices/api/authorize": {
+        "about": "Lets a waiting device into the network.",
+        "body": { "node": "10 hex digits" },
+        "answers": { "204": "authorized", "400": "not a node", "404": "no such member" }
+      },
+      "POST /devices/api/rename": {
+        "about": "Names a device.",
+        "body": { "node": "10 hex digits", "name": "string" },
+        "answers": { "204": "renamed", "400": "not a node or no name", "404": "no such member" }
+      },
+      "POST /devices/api/forget": {
+        "about": "Takes a device's authorization away. The server itself cannot be forgotten.",
+        "body": { "node": "10 hex digits" },
+        "answers": { "204": "forgotten", "400": "not a node, or the server itself", "404": "no such member" }
+      }
+    }
+  }
+}

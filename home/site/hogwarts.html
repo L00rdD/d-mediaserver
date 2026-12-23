@@ -304,6 +304,11 @@
     .errol-follow input { accent-color: var(--magic); }
     /* Turtle card: hidden until the quiet service answers /quiet (see quiet.js) */
     .quiet-why { display: block; margin-top: 8px; color: var(--muted); font-style: italic; }
+    /* Devices card: hidden until the devices service answers on /devices/ (see devices.js) */
+    .devices .ss-list li { grid-template-columns: 1.4fr 1.1fr 1fr auto; }
+    .devices .ss-list li.waiting { color: var(--gold); }
+    .devices .errol-looks { display: inline-flex; gap: 6px; justify-content: flex-end; }
+    .devices .dv-app { margin-top: 12px; }
     /* ---------- the field notes at the bottom: written as you watch ---------- */
     .quill-line {
       position: relative;
@@ -473,6 +478,13 @@
           </div>
           <div class="errol-row"><span data-qt="state">–</span><span class="errol-looks" role="group" aria-label="Turtle mode"><button type="button" data-qt-mode="auto">Auto</button><button type="button" data-qt-mode="on">On</button><button type="button" data-qt-mode="off">Off</button></span></div>
           <span class="quiet-why" data-qt="why"></span>
+        </div>
+        <div class="note t-panel devices" id="devices" role="group" hidden aria-label="Devices of the ZeroTier network: let in the ones waiting, rename, remove">
+          <div class="nh">
+            <b>The Marauder's Map</b><small>Devices · <span data-dv="state"></span></small>
+          </div>
+          <ul class="ss-list" data-dv="list"></ul>
+          <span class="errol-looks dv-app" data-dv="app" hidden><button type="button">App settings</button></span>
         </div>
         <a class="note t-panel kpiece" id="kpiece" href="https://www.kpiece.fr/" target="_blank" rel="noopener" hidden aria-label="One Piece, read the latest scan on KPIECE">
           <div class="nh">
@@ -775,6 +787,7 @@
   <script src="/services.js" defer></script>
   <script src="/errol.js" defer></script>
   <script src="/quiet.js" defer></script>
+  <script src="/devices.js" defer></script>
   <script src="/cerebro.js" defer></script>
   <script src="/printer.js" defer></script>
   <!-- the 3D vivarium; after magic.js, whose runes it uses -->

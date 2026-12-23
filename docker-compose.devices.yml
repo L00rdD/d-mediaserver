@@ -1,0 +1,28 @@
+# Optional: the devices of the ZeroTier network the server is on, with a card on the home
+# page (see devices/devices.py). The card lists them, the ones waiting for authorization
+# first, lets one in, names it or takes its authorization away; the d-mediaserver-mobile
+# app names the phone it runs on by itself. Everything goes through ZeroTier Central's
+# API, with a token of the network's owner (my.zerotier.com, Account, API Access Tokens).
+# Reached behind the home page, /devices/ (no port of its own).
+# Switch it on in .env:
+#   COMPOSE_FILE=...:docker-compose.devices.yml
+#   ZEROTIER_API_TOKEN=...
+#   ZEROTIER_NETWORK=<the network id, 16 hex digits>
+services:
+  devices:
+    image: python:3-alpine
+    container_name: devices
+    init: true
+    user: ${PUID:-1000}:${PGID:-1000}
+    command: ["python", "-u", "/app/devices.py"]
+    environment:
+      - ZEROTIER_API_TOKEN=${ZEROTIER_API_TOKEN:-}
+      - ZEROTIER_NETWORK=${ZEROTIER_NETWORK:-}
+      # the server's own node, which cannot be forgotten: read from the host's ZeroTier
+      # identity below, or given here when ZeroTier does not run on the host
+      - ZEROTIER_SELF=${ZEROTIER_SELF:-}
+    volumes:
+      - ./devices:/app:ro
+      # only the public half of the host's identity (its first field is the node's address)
+      - ${ZEROTIER_IDENTITY:-/var/lib/zerotier-one/identity.public}:/zerotier/identity.public:ro
+    restart: unless-stopped

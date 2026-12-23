@@ -738,6 +738,12 @@
     .errol-follow input { accent-color: var(--yellow); }
     /* Turtle card: hidden until the quiet service answers /quiet (see quiet.js) */
     .quiet-why { display: block; margin-top: 8px; color: var(--muted); }
+    .devices { animation-delay: 0.6s; }
+    /* Devices card: hidden until the devices service answers on /devices/ (see devices.js) */
+    .devices .ss-list li { grid-template-columns: 1.4fr 1.1fr 1fr auto; }
+    .devices .ss-list li.waiting { color: var(--yellow); }
+    .devices .errol-looks { display: inline-flex; gap: 6px; justify-content: flex-end; }
+    .devices .dv-app { margin-top: 12px; }
   </style>
   <script>
     // The boot sequence only plays on the first visit of the tab session
@@ -852,6 +858,12 @@
       <div class="bot-head"><span>12</span><span class="name">Turtle</span><span>Netrunner throttle</span></div>
       <div class="errol-row"><span data-qt="state">–</span><span class="errol-looks" role="group" aria-label="Turtle mode"><button type="button" data-qt-mode="auto">Auto</button><button type="button" data-qt-mode="on">On</button><button type="button" data-qt-mode="off">Off</button></span></div>
       <span class="quiet-why" data-qt="why"></span>
+    </div>
+
+    <div class="bot devices" id="devices" role="group" hidden aria-label="Devices of the ZeroTier network: let in the ones waiting, rename, remove">
+      <div class="bot-head"><span>17</span><span class="name">Devices</span><span data-dv="state"></span></div>
+      <ul class="ss-list" data-dv="list"></ul>
+      <span class="errol-looks dv-app" data-dv="app" hidden><button type="button">App settings</button></span>
     </div>
 
 
@@ -1011,6 +1023,7 @@
   <script src="/services.js" defer></script>
   <script src="/errol.js" defer></script>
   <script src="/quiet.js" defer></script>
+  <script src="/devices.js" defer></script>
   <script src="/cerebro.js" defer></script>
   <script src="/printer.js" defer></script>
 </body>

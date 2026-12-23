@@ -70,6 +70,15 @@
 		reverse_proxy host.docker.internal:8588
 	}
 
+	# /devices/ is the optional devices service (devices/devices.py, docker-compose.devices.yml):
+	# the members of the ZeroTier network, for the Devices card and the d-mediaserver-mobile
+	# app (routes in contracts/mobile.json). The service finds who asks by the address in
+	# X-Forwarded-For, which reverse_proxy sets. While it is off this answers 502 and the
+	# card stays hidden
+	handle /devices/* {
+		reverse_proxy devices:8591
+	}
+
 	# /cerebro/ is the Mac's X-Mansion: Cerebro's rooms, characters and emotes, drawn by
 	# the Cerebro cards (cerebro.js) and by Errol. Only its pictures and their manifests:
 	# its API (the sessions, behind the key) is never passed on. Without CEREBRO_URL, or
