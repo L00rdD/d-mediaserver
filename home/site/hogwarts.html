@@ -305,7 +305,10 @@
     /* Turtle card: hidden until the quiet service answers /quiet (see quiet.js) */
     .quiet-why { display: block; margin-top: 8px; color: var(--muted); font-style: italic; }
     /* Devices card: hidden until the devices service answers on /devices/ (see devices.js) */
-    .devices .ss-list li { grid-template-columns: 1.4fr 1.1fr 1fr auto; }
+    .devices .ss-list li { grid-template-columns: 1.4fr 1.1fr 1fr 12em; }
+    /* the buttons' display would win over [hidden] */
+    .devices [hidden] { display: none !important; }
+    @media (max-width: 640px) { .devices .ss-list li { grid-template-columns: 1fr auto; } }
     .devices .ss-list li.waiting { color: var(--gold); }
     .devices .errol-looks { display: inline-flex; gap: 6px; justify-content: flex-end; }
     .devices .dv-app { margin-top: 12px; }
