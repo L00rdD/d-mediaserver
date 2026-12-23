@@ -21,6 +21,8 @@ services:
       # the server's own node, which cannot be forgotten: read from the host's ZeroTier
       # identity below, or given here when ZeroTier does not run on the host
       - ZEROTIER_SELF=${ZEROTIER_SELF:-}
+      # the nodes allowed to let in, rename and remove (comma separated); empty: any device
+      - DEVICES_ADMINS=${DEVICES_ADMINS:-}
     volumes:
       - ./devices:/app:ro
       # only the public half of the host's identity (its first field is the node's address)

@@ -2,7 +2,8 @@
 // waiting for authorization first (the optional devices service, /devices/ through Caddy,
 // routes in contracts/mobile.json). A waiting device is let in with one click; the others
 // can be renamed or removed for good (they no longer show, even when still asking to join),
-// but the server itself. In the
+// but the server itself. Only on an admin device (DEVICES_ADMINS): elsewhere the card is a
+// list. In the
 // d-mediaserver-mobile app (its user agent), a button opens the app's own settings through
 // its bridge. When the service does not answer, the card stays hidden.
 (async () => {
@@ -94,7 +95,8 @@
     for (const d of s.devices) {
       const li = el("li");
       li.classList.toggle("waiting", !d.authorized);
-      li.append(el("span", label(d)), el("span", d.authorized ? d.ip : `${d.node} · waiting`), el("span", d.app ? `app · ${ago(d.lastSeen)}` : ago(d.lastSeen)), actions(d));
+      // an older service says nothing of admins: any device may
+      li.append(el("span", label(d)), el("span", d.authorized ? d.ip : `${d.node} · waiting`), el("span", d.app ? `app · ${ago(d.lastSeen)}` : ago(d.lastSeen)), s.admin === false ? el("span") : actions(d));
       list.append(li);
     }
   };

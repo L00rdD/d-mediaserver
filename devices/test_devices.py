@@ -140,6 +140,55 @@ class Actions(Setup):
             self.assertEqual(refused.exception.status, status, node)
 
 
+class Admins(Setup):
+    """With DEVICES_ADMINS, only those devices let in, rename and remove."""
+
+    def setUp(self):
+        super().setUp()
+        p = mock.patch.object(devices, "ADMINS", {"a5d5c7f244"})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_an_admin_is_known_by_its_address(self):
+        self.assertTrue(devices.admin("172.28.115.163"))
+        self.assertFalse(devices.admin("172.28.150.190"), "a member, not an admin")
+        self.assertFalse(devices.admin("192.168.1.20"), "the home network: unknown")
+        self.assertTrue(devices.status("172.28.115.163")["admin"])
+        self.assertFalse(devices.status("172.28.150.190")["admin"])
+
+    def test_an_admin_taken_off_is_no_admin(self):
+        self.central.members["a5d5c7f244"]["config"]["authorized"] = False
+        self.assertFalse(devices.admin("172.28.115.163"))
+
+    def test_without_a_list_any_device_may(self):
+        with mock.patch.object(devices, "ADMINS", set()):
+            self.assertTrue(devices.admin("192.168.1.20"))
+
+
+class AdminHttp(Admins):
+    def setUp(self):
+        super().setUp()
+        self.server = devices.serve(port=0)
+        self.addCleanup(self.server.shutdown)
+        self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    def post(self, path, body, forwarded):
+        request = urllib.request.Request(self.base + path, data=json.dumps(body).encode(), method="POST",
+                                         headers={"X-Forwarded-For": forwarded})
+        try:
+            with urllib.request.urlopen(request) as answer:
+                return answer.status
+        except urllib.error.HTTPError as error:
+            return error.code
+
+    def test_only_an_admin_acts_and_every_member_names_itself(self):
+        self.assertEqual(self.post("/devices/api/authorize", {"node": "4c5cd4244b"}, "172.28.150.190"), 403)
+        self.assertEqual(self.post("/devices/api/forget", {"node": "2e11346321"}, "192.168.1.20"), 403)
+        self.assertEqual(self.central.changes, [])
+        self.assertEqual(self.post("/devices/api/authorize", {"node": "4c5cd4244b"}, "172.28.115.163"), 204)
+        self.assertEqual(self.post("/devices/api/me", {"name": "iPhone", "app": "x"}, "172.28.150.190"), 204)
+
+
 class OwnNode(unittest.TestCase):
     def test_read_from_the_identity_when_not_given(self):
         with tempfile.NamedTemporaryFile("w", delete=False) as f:
@@ -244,6 +293,10 @@ class Contract(unittest.TestCase):
     def test_a_device_has_the_fields_of_the_contract(self):
         fields = set(self.contract["devices"]["routes"]["GET /devices/api/status.json"]["answer"]["devices"][0])
         self.assertEqual(set(devices.device(member("2e11346321"), "", "")), fields)
+
+    def test_the_status_says_whether_the_asking_device_is_an_admin(self):
+        answer = self.contract["devices"]["routes"]["GET /devices/api/status.json"]["answer"]
+        self.assertIn("admin", answer)
 
     def test_the_app_is_recognised_by_its_user_agent(self):
         self.assertEqual(devices.APP_PREFIX, self.contract["userAgent"]["prefix"])

@@ -160,3 +160,18 @@ test("the card keeps to contracts/mobile.json", () => {
     assert.ok(source.includes(`"${name}"`), route);
   }
 });
+
+test("on a device that is no admin, the card is only a list", async () => {
+  const { part } = page({ id: "devices", answers: { [STATUS]: { admin: false, devices: [waiting, phone] } } });
+  await run("devices.js");
+  const rows = part("list").children;
+  assert.deepEqual(cells(rows[0]), ["4c5cd4244b", "4c5cd4244b · waiting", "never seen"]);
+  assert.deepEqual(buttons(rows[0]), []);
+  assert.deepEqual(buttons(rows[1]), []);
+});
+
+test("on an admin device, the buttons are there", async () => {
+  const { part } = page({ id: "devices", answers: { [STATUS]: { admin: true, devices: [waiting] } } });
+  await run("devices.js");
+  assert.deepEqual(buttons(part("list").children[0]).map((b) => b.textContent), ["Let in"]);
+});

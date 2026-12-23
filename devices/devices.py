@@ -7,6 +7,11 @@ as waiting. The app names the phone it runs on itself
 (POST /devices/api/me): the member is found by the ZeroTier address the request comes
 from, and its app is kept in the member's description.
 
+Only admin devices let in, rename and remove: DEVICES_ADMINS lists their nodes, and a device
+is known by the ZeroTier address it asks from (Caddy's X-Forwarded-For), so the home page must
+be opened at the server's ZeroTier address to administer. By the node and not by the name:
+a phone names itself. Without DEVICES_ADMINS, any device may.
+
 The routes are those of contracts/mobile.json ("devices"), served on DEVICES_PORT behind
 the home page (Caddy, /devices/). The server's own node (ZEROTIER_SELF, or the identity of
 the host's ZeroTier mounted at /zerotier/identity.public) cannot be forgotten.
@@ -31,6 +36,7 @@ PORT = int(os.environ.get("DEVICES_PORT", "8591"))
 CACHE = float(os.environ.get("DEVICES_CACHE", "10"))  # seconds the member list is reused
 APP_PREFIX = "d-mediaserver-mobile/"  # contracts/mobile.json, userAgent.prefix
 NODE = re.compile(r"^[0-9a-f]{10}$")
+ADMINS = {n.strip().lower() for n in os.environ.get("DEVICES_ADMINS", "").split(",") if n.strip()}
 
 cache = {"at": 0.0, "members": []}
 lock = threading.Lock()
@@ -114,11 +120,19 @@ def device(member, caller, own):
     }
 
 
+def admin(caller):
+    """Whether the device at the address caller may let in, rename and remove."""
+    if not ADMINS:
+        return True
+    return any(caller in addresses(m) and m.get("nodeId") in ADMINS and (m.get("config") or {}).get("authorized")
+               for m in members())
+
+
 def status(caller):
     own = own_node()
     listed = [device(m, caller, own) for m in members() if not m.get("hidden")]
     listed.sort(key=lambda d: (d["authorized"], not d["server"], d["name"].lower() or "~", d["node"]))
-    return {"network": NETWORK, "devices": listed}
+    return {"network": NETWORK, "admin": admin(caller), "devices": listed}
 
 
 def member_at(caller):
@@ -224,7 +238,14 @@ class Api(BaseHTTPRequestHandler):
             return self.serve(lambda: (announce(self.caller(), self.body()), self.answer(204)))
         if path not in ACTIONS:
             return self.answer(404, {"error": "no such route"})
-        self.serve(lambda: (ACTIONS[path](self.body()), self.answer(204)))
+        self.serve(lambda: self.act(ACTIONS[path]))
+
+    def act(self, action):
+        """An admin device's action; any other device is refused."""
+        if not admin(self.caller()):
+            raise Refused(403, "only an admin device may do this (DEVICES_ADMINS)")
+        action(self.body())
+        self.answer(204)
 
 
 def serve(port=None):

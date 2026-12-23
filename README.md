@@ -590,7 +590,11 @@ ZEROTIER_NETWORK=233ccaac27a3aff2   # your network's id
 
 The server's own node is read from the host's ZeroTier identity (`/var/lib/zerotier-one/identity.public`). When ZeroTier does not run on the host itself, give it instead with `ZEROTIER_SELF=<node>` and `ZEROTIER_IDENTITY=/dev/null`.
 
-Anyone who can open the home page can let a device in from the card, like the other buttons of the page: keep the home page on the home network and the ZeroTier network.
+Who may let in, rename and remove is up to you: list your own devices' nodes in `DEVICES_ADMINS` and only they get the buttons, the others see the card as a list and the service refuses their actions. A device is known by the ZeroTier address it asks from, so administer from the home page opened at the server's ZeroTier address; on the home network's address the card stays a list. The list goes by node, not by name, since the app names its phone itself. Without `DEVICES_ADMINS`, anyone who can open the home page can use the buttons.
+
+```bash
+DEVICES_ADMINS=a5d5c7f244,dc0bda24ec   # the nodes, comma separated
+```
 
 ## 🎮 Video Games (optional)
 
