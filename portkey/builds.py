@@ -1,7 +1,10 @@
-"""Builds: the "Envoyer l'app" of an invitation. Portkey starts d-mediaserver-mobile's ad hoc
-build on GitHub (its workflow adhoc.yml, with the invitation's iPhone to register), follows
-the run, and once it succeeds puts the run's artifact, app.ipa and app.json, in APP_DIR:
-the invitation's page then offers the app (see invites.py).
+"""Builds: the "Envoyer l'app" of an invitation. Portkey has d-mediaserver-mobile's ad hoc
+build made with the invitation's iPhone to register, follows it, and once it succeeds puts
+app.ipa and app.json in APP_DIR: the invitation's page then offers the app (see invites.py).
+
+Two builders. The Mac's build service first (MAC_BUILDER, the app's scripts/build_agent.py,
+about a minute), when it answers and is free; GitHub otherwise (its workflow adhoc.yml, a
+few minutes), and also when the Mac stops answering or fails half way.
 
 A fine-grained GitHub token in GITHUB_TOKEN (the app's repository, Actions: read and write)
 is all it needs; without one, invitations work as before, the build being put in APP_DIR by
@@ -21,6 +24,9 @@ TOKEN = os.environ.get("GITHUB_TOKEN", "")
 REPO = os.environ.get("GITHUB_REPO", "L00rdD/d-mediaserver-mobile")
 WORKFLOW = os.environ.get("GITHUB_WORKFLOW", "adhoc.yml")
 API = os.environ.get("GITHUB_API", "https://api.github.com")
+MAC = os.environ.get("MAC_BUILDER", "")  # http://<the Mac's ZeroTier address>:8597
+MAC_KEY = os.environ.get("MAC_BUILDER_KEY", "")
+MAC_GRACE = 5 * 60  # a Mac not answering this long is given up for GitHub
 EVERY = 30  # seconds between two looks at a build under way
 TOO_LONG = 3 * 3600  # a build not seen finished after this is given up
 
@@ -55,21 +61,54 @@ def _json(raw):
         return raw
 
 
+def mac(path, body=None, timeout=30, opener=urllib.request.urlopen):
+    """The Mac's build service's answer: (status, JSON or bytes); status 0 when it does not answer."""
+    data = None if body is None else json.dumps(body).encode()
+    request = urllib.request.Request(MAC + path, data=data, headers={"X-Build-Key": MAC_KEY})
+    try:
+        with opener(request, timeout=timeout) as answer:
+            return answer.status, _json(answer.read())
+    except urllib.error.HTTPError as error:
+        return error.code, _json(error.read())
+    except (OSError, ValueError):
+        return 0, None
+
+
 def ready():
-    return bool(TOKEN)
+    return bool(TOKEN or MAC)
 
 
-def start(token, link, now=None, call=github):
-    """Starts the build for the invitation's iPhone: the state to keep on the link."""
+def start(token, link, now=None, call=github, ask_mac=mac):
+    """Starts the build for the invitation's iPhone, on the Mac when it can, else on GitHub:
+    the state to keep on the link."""
     device = link.get("device") or {}
     if not device.get("udid"):
         raise ValueError("cette invitation n'a pas encore reçu d'iPhone")
-    request = f"{token[:10]}-{int(now or time.time())}"
-    inputs = {"request": request, "udid": device["udid"], "name": (device.get("name") or link["path"])[:50]}
+    now = int(now or time.time())
+    build = {"request": f"{token[:10]}-{now}", "udid": device["udid"],
+             "name": (device.get("name") or link["path"])[:50], "state": "running", "since": now}
+    return start_mac(build, now, ask_mac) or start_github(build, now, call)
+
+
+def start_mac(build, now, ask_mac=mac):
+    """The build on the Mac, None when it is not there or busy."""
+    if not MAC:
+        return None
+    status, health = ask_mac("/health", timeout=3)
+    if status != 200 or not isinstance(health, dict) or health.get("busy"):
+        return None
+    status, _ = ask_mac("/build", {k: build[k] for k in ("request", "udid", "name")})
+    return dict(build, where="mac", seen=now) if status == 202 else None
+
+
+def start_github(build, now, call=github):
+    if not TOKEN:
+        raise ValueError("ni le Mac ni GitHub ne peuvent construire l'app maintenant")
+    inputs = {k: build[k] for k in ("request", "udid", "name")}
     status, answer, _ = call(f"/repos/{REPO}/actions/workflows/{WORKFLOW}/dispatches", {"ref": "main", "inputs": inputs})
     if status != 204:
         raise ValueError(f"GitHub a refusé la construction ({status})")
-    return {"request": request, "state": "running", "since": int(now or time.time())}
+    return dict(build, where="github", since=now)
 
 
 def find_run(request, call=github):
@@ -100,8 +139,58 @@ def fetch_app(run, folder=None, call=github, download=urllib.request.urlopen):
         os.replace(os.path.join(folder, name + ".tmp"), os.path.join(folder, name))
 
 
-def follow(build, now=None, call=github, fetch=fetch_app):
+def follow(build, now=None, call=github, fetch=fetch_app, ask_mac=mac):
     """A build under way looked at again: its new state."""
+    if build.get("where") == "mac":
+        return follow_mac(build, now, call, ask_mac)
+    return follow_github(build, now, call, fetch)
+
+
+def fetch_mac(build, folder=None, ask_mac=mac):
+    """Puts the Mac's app.ipa and app.json in APP_DIR, the ipa first."""
+    folder = folder or invites.APP_DIR
+    got = {}
+    for name in ("app.ipa", "app.json"):
+        status, data = ask_mac(f"/build/{build['request']}/{name}", timeout=300)
+        if status != 200:
+            raise ValueError(f"le Mac ne donne pas {name} ({status})")
+        got[name] = data if isinstance(data, bytes) else json.dumps(data).encode()
+    os.makedirs(folder, exist_ok=True)
+    for name, data in got.items():
+        with open(os.path.join(folder, name + ".tmp"), "wb") as f:
+            f.write(data)
+    for name in got:
+        os.replace(os.path.join(folder, name + ".tmp"), os.path.join(folder, name))
+
+
+def follow_mac(build, now=None, call=github, ask_mac=mac, fetch=fetch_mac):
+    """A build on the Mac: done, under way, or handed to GitHub when the Mac fails or goes quiet."""
+    now = int(now or time.time())
+    status, answer = ask_mac(f"/build/{build['request']}", timeout=10)
+    state = answer.get("state") if status == 200 and isinstance(answer, dict) else None
+    if state == "running":
+        return dict(build, seen=now)
+    if state == "done":
+        try:
+            fetch(build, ask_mac=ask_mac)
+            return dict(build, state="done", at=now)
+        except (ValueError, OSError) as error:
+            return to_github(build, now, call, str(error))
+    if state == "failed":
+        return to_github(build, now, call, answer.get("why", "la construction a échoué sur le Mac"))
+    return to_github(build, now, call, "le Mac ne répond plus") if now - build.get("seen", now) > MAC_GRACE else build
+
+
+def to_github(build, now, call, why):
+    """The Mac could not: the same build on GitHub, or failed when GitHub cannot either."""
+    try:
+        return dict(start_github(dict(build, request=f"{build['request']}-gh"), now, call), mac=why)
+    except ValueError as error:
+        return dict(build, state="failed", why=f"{why} ; {error}")
+
+
+def follow_github(build, now=None, call=github, fetch=fetch_app):
+    """A build on GitHub looked at again."""
     now = now or time.time()
     run = find_run(build["request"], call)
     if run is None:

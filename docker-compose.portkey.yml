@@ -27,6 +27,9 @@ services:
       # write); without it, the build is put in config/portkey/app by hand
       - GITHUB_TOKEN=${PORTKEY_GITHUB_TOKEN:-}
       - GITHUB_REPO=${PORTKEY_GITHUB_REPO:-L00rdD/d-mediaserver-mobile}
+      # the Mac's build service, tried before GitHub (the app's scripts/build_agent.py)
+      - MAC_BUILDER=${PORTKEY_MAC_BUILDER:-}
+      - MAC_BUILDER_KEY=${PORTKEY_MAC_BUILDER_KEY:-}
     # the apps are reached on their published ports, through the host
     extra_hosts:
       - host.docker.internal:host-gateway

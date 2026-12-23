@@ -120,6 +120,48 @@
           "app.json"
         ]
       }
+    },
+    "macBuilder": {
+      "about": "The Mac's build service (d-mediaserver-mobile's scripts/build_agent.py), which Portkey tries before GitHub. Every route wants the shared key in X-Build-Key.",
+      "file": "scripts/build_agent.py",
+      "routes": {
+        "GET /health": {
+          "answer": {
+            "ok": "true",
+            "busy": "boolean, a build under way"
+          }
+        },
+        "POST /build": {
+          "body": {
+            "request": "Portkey's id for the build",
+            "udid": "the iPhone to register first",
+            "name": "its name"
+          },
+          "answers": {
+            "202": "started",
+            "409": "a build is under way",
+            "400": "bad request"
+          }
+        },
+        "GET /build/<request>": {
+          "answer": {
+            "state": "\"running\", \"done\" or \"failed\"",
+            "why": "what failed"
+          }
+        },
+        "GET /build/<request>/app.ipa": {
+          "answers": {
+            "200": "the ipa",
+            "409": "not done"
+          }
+        },
+        "GET /build/<request>/app.json": {
+          "answers": {
+            "200": "its description",
+            "409": "not done"
+          }
+        }
+      }
     }
   }
 }

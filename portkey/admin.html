@@ -270,7 +270,8 @@ function deviceLine(d, l) {
 // "Envoyer l'app": GitHub registers the iPhone and builds the app for it, Portkey brings it back
 function buildActs(l) {
   const b = l.build || {};
-  const state = el("span", "build", b.state ? BUILD[b.state] + (b.why ? " : " + b.why : "") : "");
+  const where = b.state === "running" ? (b.where === "mac" ? " (sur le Mac)" : " (sur GitHub)") : "";
+  const state = el("span", "build", b.state ? BUILD[b.state] + where + (b.why ? " : " + b.why : "") : "");
   const send = button("t-btn t-main", b.state === "done" || b.state === "failed" ? "Renvoyer l'app" : "Envoyer l'app");
   send.disabled = b.state === "running";
   send.onclick = async () => {

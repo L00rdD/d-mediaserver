@@ -54,21 +54,123 @@ class Download(io.BytesIO):
         return False
 
 
+def with_builders(test, token="x", mac=""):
+    for name, value in (("TOKEN", token), ("MAC", mac)):
+        p = mock.patch.object(builds, name, value)
+        p.start()
+        test.addCleanup(p.stop)
+
+
 class Start(unittest.TestCase):
+    def setUp(self):
+        with_builders(self)
+
     def test_dispatches_the_workflow_with_the_iphone(self):
         github = FakeGitHub()
         build = builds.start("abcdefghijklmnop", LINK, now=1000, call=github)
-        self.assertEqual(build, {"request": "abcdefghij-1000", "state": "running", "since": 1000})
+        self.assertEqual(build, {"request": "abcdefghij-1000", "udid": LINK["device"]["udid"], "name": "iPhone de Léa",
+                                 "state": "running", "since": 1000, "where": "github"})
         path, body = github.calls[0]
         self.assertEqual(path, f"{REPO}/actions/workflows/adhoc.yml/dispatches")
         self.assertEqual(body, {"ref": "main", "inputs": {"request": "abcdefghij-1000", "udid": LINK["device"]["udid"],
                                                           "name": "iPhone de Léa"}})
 
     def test_no_iphone_yet_or_github_refusing_is_an_error(self):
+        with_builders(self)
         with self.assertRaises(ValueError):
             builds.start("t" * 16, {"kind": "invite", "path": "x", "device": None}, call=FakeGitHub())
         with self.assertRaises(ValueError):
             builds.start("t" * 16, LINK, call=FakeGitHub(dispatch=401))
+
+
+class FakeMac:
+    """The Mac's build service: its health, a build's state, its files."""
+
+    def __init__(self, health=(200, {"ok": True, "busy": False}), start=202, state=None, files=200):
+        self.health, self.start, self.state, self.files = health, start, state, files
+        self.calls = []
+
+    def __call__(self, path, body=None, timeout=30):
+        self.calls.append((path, body))
+        if path == "/health":
+            return self.health
+        if path == "/build":
+            return self.start, {}
+        if path.endswith(("app.ipa", "app.json")):
+            return (self.files, b"PK ipa" if path.endswith("ipa") else {"udids": []})
+        return self.state or (0, None)
+
+
+class Mac(unittest.TestCase):
+    build = {"request": "r1", "udid": "u", "name": "n", "state": "running", "since": 1000, "where": "mac", "seen": 1000}
+
+    def setUp(self):
+        with_builders(self, mac="http://mac:8597")
+
+    def test_the_mac_first_when_it_is_free(self):
+        mac = FakeMac()
+        build = builds.start("abcdefghijklmnop", LINK, now=1000, call=FakeGitHub(), ask_mac=mac)
+        self.assertEqual((build["where"], build["seen"]), ("mac", 1000))
+        self.assertEqual(mac.calls[1], ("/build", {"request": "abcdefghij-1000", "udid": LINK["device"]["udid"],
+                                                  "name": "iPhone de Léa"}))
+
+    def test_github_when_the_mac_sleeps_or_is_busy(self):
+        for mac in (FakeMac(health=(0, None)), FakeMac(health=(200, {"busy": True})), FakeMac(start=409)):
+            self.assertEqual(builds.start("t" * 16, LINK, now=1, call=FakeGitHub(), ask_mac=mac)["where"], "github")
+
+    def test_neither_builder_is_an_error(self):
+        with mock.patch.object(builds, "TOKEN", ""), self.assertRaises(ValueError):
+            builds.start("t" * 16, LINK, call=FakeGitHub(), ask_mac=FakeMac(health=(0, None)))
+
+    def test_under_way_then_done_and_brought_back(self):
+        running = builds.follow(self.build, now=1100, ask_mac=FakeMac(state=(200, {"state": "running"})))
+        self.assertEqual((running["state"], running["seen"]), ("running", 1100))
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(builds.invites, "APP_DIR", folder):
+            done = builds.follow(self.build, now=1200, ask_mac=FakeMac(state=(200, {"state": "done"})))
+            self.assertEqual(open(os.path.join(folder, "app.ipa"), "rb").read(), b"PK ipa")
+            self.assertEqual(json.load(open(os.path.join(folder, "app.json"))), {"udids": []})
+        self.assertEqual((done["state"], done["at"]), ("done", 1200))
+
+    def test_failed_quiet_or_unfetchable_goes_to_github(self):
+        github = FakeGitHub()
+        failed = builds.follow(self.build, now=1100, call=github, ask_mac=FakeMac(state=(200, {"state": "failed", "why": "archive"})))
+        self.assertEqual((failed["where"], failed["mac"], failed["request"]), ("github", "archive", "r1-gh"))
+        quiet = builds.follow(self.build, now=1000 + builds.MAC_GRACE + 1, call=github, ask_mac=FakeMac())
+        self.assertEqual((quiet["where"], quiet["mac"]), ("github", "le Mac ne répond plus"))
+        self.assertEqual(builds.follow(self.build, now=1100, call=github, ask_mac=FakeMac()), self.build, "quiet a moment")
+        broken = builds.follow(self.build, now=1100, call=github, ask_mac=FakeMac(state=(200, {"state": "done"}), files=500))
+        self.assertEqual(broken["where"], "github")
+
+    def test_without_github_a_mac_failure_is_the_end(self):
+        with mock.patch.object(builds, "TOKEN", ""):
+            failed = builds.follow(self.build, now=1100, call=FakeGitHub(), ask_mac=FakeMac(state=(200, {"state": "failed"})))
+        self.assertEqual(failed["state"], "failed")
+
+    def test_the_mac_is_asked_with_the_key(self):
+        seen = []
+
+        class Answer(io.BytesIO):
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def opener(request, timeout):
+            seen.append((request.full_url, request.get_header("X-build-key"), timeout))
+            return Answer(b'{"ok": true}')
+
+        with mock.patch.object(builds, "MAC_KEY", "secret"):
+            self.assertEqual(builds.mac("/health", timeout=3, opener=opener), (200, {"ok": True}))
+        self.assertEqual(seen, [("http://mac:8597/health", "secret", 3)])
+
+        def refusing(request, timeout):
+            raise urllib.error.HTTPError(request.full_url, 403, "no", {}, io.BytesIO(b'{"error": "no key"}'))
+
+        self.assertEqual(builds.mac("/x", opener=refusing), (403, {"error": "no key"}))
+        self.assertEqual(builds.mac("/x", opener=lambda r, timeout: (_ for _ in ()).throw(OSError())), (0, None))
 
 
 class Follow(unittest.TestCase):
@@ -167,10 +269,10 @@ class Portkey(Base):
         self.assertEqual(portkey.alive(self.token)["build"]["state"], "done")
         portkey.follow_builds(follow=lambda build: self.fail("a finished build is left alone"))
 
-    def test_ready_only_with_a_token(self):
-        with mock.patch.object(builds, "TOKEN", ""):
+    def test_ready_with_a_builder(self):
+        with mock.patch.object(builds, "TOKEN", ""), mock.patch.object(builds, "MAC", ""):
             self.assertFalse(builds.ready())
-        with mock.patch.object(builds, "TOKEN", "x"):
+        with mock.patch.object(builds, "TOKEN", ""), mock.patch.object(builds, "MAC", "http://mac"):
             self.assertTrue(builds.ready())
 
 
