@@ -1,6 +1,6 @@
 {
   "about": "What d-mediaserver (the server: home page, devices service) and d-mediaserver-mobile (the app) agree on. The reference copy is d-mediaserver/contracts/mobile.json; d-mediaserver-mobile/contract/mobile.json is the same file. Change both together (skill sync-mediaserver), then run both sides' tests.",
-  "version": 2,
+  "version": 1,
   "userAgent": {
     "about": "The app's web view adds this at the end of its user agent: a page tells it runs in the app by finding the prefix.",
     "prefix": "d-mediaserver-mobile/",
@@ -35,143 +35,28 @@
               "self": "boolean, true for the device asking",
               "server": "boolean, true for the server's own node (it cannot be forgotten)"
             }
-          ],
-          "mail": "boolean, whether codes can be mailed (SMTP set up)",
-          "links": [
-            {
-              "url": "string, the arrival link at the tunnel's current address, empty without a tunnel",
-              "expires": "seconds since 1970"
-            }
-          ],
-          "requests": [
-            {
-              "node": "10 hex digits",
-              "name": "string",
-              "email": "string",
-              "created": "seconds since 1970",
-              "sent": "boolean, a code was mailed"
-            }
           ]
         }
       },
       "POST /devices/api/me": {
         "about": "The app names the device it runs on, found by the ZeroTier address the request comes from.",
-        "body": {
-          "name": "string",
-          "app": "string, the app's user agent"
-        },
-        "answers": {
-          "204": "named",
-          "400": "no name",
-          "404": "the address is no member of the network"
-        }
+        "body": { "name": "string", "app": "string, the app's user agent" },
+        "answers": { "204": "named", "400": "no name", "404": "the address is no member of the network" }
       },
       "POST /devices/api/authorize": {
         "about": "Lets a waiting device into the network.",
-        "body": {
-          "node": "10 hex digits"
-        },
-        "answers": {
-          "204": "authorized",
-          "400": "not a node",
-          "404": "no such member"
-        }
+        "body": { "node": "10 hex digits" },
+        "answers": { "204": "authorized", "400": "not a node", "404": "no such member" }
       },
       "POST /devices/api/rename": {
         "about": "Names a device.",
-        "body": {
-          "node": "10 hex digits",
-          "name": "string"
-        },
-        "answers": {
-          "204": "renamed",
-          "400": "not a node or no name",
-          "404": "no such member"
-        }
+        "body": { "node": "10 hex digits", "name": "string" },
+        "answers": { "204": "renamed", "400": "not a node or no name", "404": "no such member" }
       },
       "POST /devices/api/forget": {
         "about": "Takes a device's authorization away. The server itself cannot be forgotten.",
-        "body": {
-          "node": "10 hex digits"
-        },
-        "answers": {
-          "204": "forgotten",
-          "400": "not a node, or the server itself",
-          "404": "no such member"
-        }
-      },
-      "POST /devices/api/invite": {
-        "about": "Makes an arrival link, for one person, that lasts ARRIVAL_HOURS (24 by default).",
-        "body": {},
-        "answer": {
-          "url": "string, empty while Portkey's tunnel has no address",
-          "expires": "seconds since 1970"
-        }
-      },
-      "POST /devices/api/send-code": {
-        "about": "Mails a new code to the person of a request; the previous code stops working.",
-        "body": {
-          "node": "10 hex digits"
-        },
-        "answers": {
-          "204": "mailed",
-          "404": "no such request",
-          "502": "the mail could not be sent",
-          "503": "no mail account set up"
-        }
-      }
-    }
-  },
-  "arrival": {
-    "about": "Someone far away joins: the card's arrival link opens a page on Portkey's tunnel, whose button opens the app already set up. The app starts its node, leaves a request (name, mail), the card mails a code, the code typed in the app lets the node in and names it. Portkey's public door passes /j/<link>… to the devices service's /devices/join/<link>… and nothing else.",
-    "app": {
-      "scheme": "dmediaserver",
-      "join": "dmediaserver://join?door=<https address of the tunnel>&link=<the link's token>&network=<16 hex digits>&server=<http://the server's ZeroTier address/>"
-    },
-    "routes": {
-      "GET /j/<link>": {
-        "about": "The page of the link: install the app, then a button opens dmediaserver://join.",
-        "answers": {
-          "200": "the page",
-          "404": "used or expired"
-        }
-      },
-      "POST /j/<link>/request": {
-        "about": "The app's request, once its node waits on the network.",
-        "body": {
-          "node": "10 hex digits",
-          "name": "string",
-          "email": "string"
-        },
-        "answers": {
-          "204": "left",
-          "400": "no name, no mail or not a node",
-          "404": "used or expired link",
-          "409": "the node does not wait on the network, or the link has another request"
-        }
-      },
-      "GET /j/<link>/status?node=<node>": {
-        "about": "Where the request stands.",
-        "answer": {
-          "state": "\"waiting\" for the code, or \"sent\""
-        },
-        "answers": {
-          "404": "no such request, or the link is used or expired"
-        }
-      },
-      "POST /j/<link>/verify": {
-        "about": "The code typed in the app. Right, the node is let in and named, the link is used up.",
-        "body": {
-          "node": "10 hex digits",
-          "code": "6 digits"
-        },
-        "answers": {
-          "204": "let in",
-          "403": "wrong code",
-          "404": "no such request",
-          "410": "no code yet, or it expired",
-          "429": "too many tries"
-        }
+        "body": { "node": "10 hex digits" },
+        "answers": { "204": "forgotten", "400": "not a node, or the server itself", "404": "no such member" }
       }
     }
   }
