@@ -576,7 +576,7 @@ COMPOSE_FILE=...:docker-compose.portkey.yml
 
 ## 🛰️ ZeroTier Devices (optional)
 
-When the server is reached through a private [ZeroTier](https://www.zerotier.com) network, a **Devices** card on the home page lists the network's members: the ones waiting to be let in first, then the server, then the others by name, each with its address and when it was last seen. **Let in** authorizes a waiting device at once, **Rename** names one, **Remove** takes its authorization away (never the server's own). It saves a trip to ZeroTier Central every time a new phone or laptop joins.
+When the server is reached through a private [ZeroTier](https://www.zerotier.com) network, a **Devices** card on the home page lists the network's members: the ones waiting to be let in first, then the server, then the others by name, each with its address and when it was last seen. **Let in** authorizes a waiting device at once, **Rename** names one, **Remove** takes it off for good (never the server's own): it is hidden, and no longer comes back as waiting even when it keeps asking to join. It saves a trip to ZeroTier Central every time a new phone or laptop joins.
 
 A phone running the companion app, d-mediaserver-mobile, needs no ZeroTier app nor VPN: the app is a ZeroTier node of its own around the home page. Once let in, it names itself on the card (*iPhone de David · app*), and on that phone the card has an **App settings** button. What the app and the server agree on (its user agent, the messages of its bridge, the routes below) is written in [`contracts/mobile.json`](contracts/mobile.json).
 

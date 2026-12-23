@@ -119,8 +119,14 @@ class Actions(Setup):
         self.assertEqual(self.central.changes, [
             ("4c5cd4244b", {"config": {"authorized": True}}),
             ("4c5cd4244b", {"name": "Pixel"}),
-            ("a5d5c7f244", {"config": {"authorized": False}}),
+            ("a5d5c7f244", {"hidden": True, "config": {"authorized": False}}),
         ])
+
+    def test_a_removed_device_does_not_come_back_as_waiting(self):
+        devices.forget({"node": "a5d5c7f244"})
+        self.central.members["a5d5c7f244"]["config"]["authorized"] = False  # still asking to join
+        devices.forget_cache()
+        self.assertNotIn("a5d5c7f244", [d["node"] for d in devices.status("")["devices"]])
 
     def test_the_server_cannot_be_forgotten(self):
         with self.assertRaises(devices.Refused) as refused:

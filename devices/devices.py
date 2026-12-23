@@ -1,7 +1,9 @@
 """devices: the members of the ZeroTier network the server is on, for the home page's
 "Devices" card and the d-mediaserver-mobile app. Through ZeroTier Central's API (a token
 of the network's owner), it lists them, the ones waiting for authorization first, lets one
-in, names it, or takes its authorization away. The app names the phone it runs on itself
+in, names it, or removes it for good: its authorization is taken away and it is hidden
+(Central's "hidden" member flag), so that a phone still asking to join does not come back
+as waiting. The app names the phone it runs on itself
 (POST /devices/api/me): the member is found by the ZeroTier address the request comes
 from, and its app is kept in the member's description.
 
@@ -114,7 +116,7 @@ def device(member, caller, own):
 
 def status(caller):
     own = own_node()
-    listed = [device(m, caller, own) for m in members()]
+    listed = [device(m, caller, own) for m in members() if not m.get("hidden")]
     listed.sort(key=lambda d: (d["authorized"], not d["server"], d["name"].lower() or "~", d["node"]))
     return {"network": NETWORK, "devices": listed}
 
@@ -162,7 +164,7 @@ def forget(body):
     node = known(body.get("node"))
     if node == own_node():
         raise Refused(400, "the server itself")
-    update(node, {"config": {"authorized": False}})
+    update(node, {"hidden": True, "config": {"authorized": False}})
 
 
 ACTIONS = {"/devices/api/authorize": authorize, "/devices/api/rename": rename, "/devices/api/forget": forget}

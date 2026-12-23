@@ -54,7 +54,7 @@
         "answers": { "204": "renamed", "400": "not a node or no name", "404": "no such member" }
       },
       "POST /devices/api/forget": {
-        "about": "Takes a device's authorization away. The server itself cannot be forgotten.",
+        "about": "Removes a device for good: its authorization is taken away and it is hidden, so that it does not come back as waiting. The server itself cannot be removed.",
         "body": { "node": "10 hex digits" },
         "answers": { "204": "forgotten", "400": "not a node, or the server itself", "404": "no such member" }
       }

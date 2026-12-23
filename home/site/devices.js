@@ -1,7 +1,8 @@
 // Fills the Devices card: the members of the ZeroTier network the server is on, the ones
 // waiting for authorization first (the optional devices service, /devices/ through Caddy,
 // routes in contracts/mobile.json). A waiting device is let in with one click; the others
-// can be renamed or have their authorization taken away, but the server itself. In the
+// can be renamed or removed for good (they no longer show, even when still asking to join),
+// but the server itself. In the
 // d-mediaserver-mobile app (its user agent), a button opens the app's own settings through
 // its bridge. When the service does not answer, the card stays hidden.
 (async () => {
@@ -69,7 +70,7 @@
     if (!d.server) {
       span.append(
         button("Remove", async () => {
-          if (window.confirm(`Take ${d.name || d.node} off the network?`)) await ask("forget", { node: d.node });
+          if (window.confirm(`Remove ${d.name || d.node} for good? It will not come back as waiting.`)) await ask("forget", { node: d.node });
         }),
       );
     }
