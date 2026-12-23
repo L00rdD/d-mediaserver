@@ -103,6 +103,23 @@
           "the UDIDs of the build's provisioning profile"
         ]
       }
+    },
+    "workflow": {
+      "about": "Portkey's \"Envoyer l'app\" starts d-mediaserver-mobile's .github/workflows/adhoc.yml on main, finds the run by its name, then takes its artifact.",
+      "file": ".github/workflows/adhoc.yml",
+      "inputs": {
+        "request": "Portkey's id for the build",
+        "udid": "the iPhone to register first",
+        "name": "its name in the developer account"
+      },
+      "runName": "adhoc <request>",
+      "artifact": {
+        "name": "app",
+        "files": [
+          "app.ipa",
+          "app.json"
+        ]
+      }
     }
   }
 }

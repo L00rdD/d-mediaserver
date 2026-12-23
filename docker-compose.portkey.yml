@@ -22,6 +22,11 @@ services:
       - TZ=${TZ:-Europe/Paris}
       # containers never offered as apps, by name
       - PORTKEY_HIDE=${PORTKEY_HIDE:-portkey,home}
+      # invitations to the d-mediaserver-mobile app: "Envoyer l'app" has GitHub build it for
+      # the invitation's iPhone (a fine-grained token, the app's repository, Actions: read and
+      # write); without it, the build is put in config/portkey/app by hand
+      - GITHUB_TOKEN=${PORTKEY_GITHUB_TOKEN:-}
+      - GITHUB_REPO=${PORTKEY_GITHUB_REPO:-L00rdD/d-mediaserver-mobile}
     # the apps are reached on their published ports, through the host
     extra_hosts:
       - host.docker.internal:host-gateway

@@ -48,6 +48,7 @@ from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urljoin, urlsplit
 
+import builds
 import invites
 
 DATA = os.environ.get("PORTKEY_DATA", "/data")
@@ -510,6 +511,23 @@ def received(token, device, path=None):
             save(links, path)
 
 
+def building(token, build, path=None):
+    """Keeps where an invitation's build stands."""
+    with lock:
+        links = load(path)
+        if token in links:
+            links[token]["build"] = build
+            save(links, path)
+
+
+def follow_builds(path=None, follow=builds.follow):
+    """Looks again at the invitations' builds under way."""
+    for token, link in prune(load(path)).items():
+        build = link.get("build") or {}
+        if build.get("state") == "running":
+            building(token, follow(build), path)
+
+
 def counted(token, path=None):
     with lock:
         links = load(path)
@@ -933,7 +951,8 @@ class Admin(Public):
             "/api/kinds": lambda: self.json(kinds()),
             "/api/items": lambda: self.json(items(query["kind"][0]) if query.get("kind", [""])[0] in KINDS else []),
             "/api/apps": lambda: self.json(apps()),
-            "/api/links": lambda: self.json({"address": address(), "hours": HOURS, "links": listing()}),
+            "/api/links": lambda: self.json({"address": address(), "hours": HOURS, "links": listing(),
+                                             "builds": builds.ready()}),
             "/api/status.json": lambda: self.json(status(), cors=True),
         }
         if url.path in routes:
@@ -948,6 +967,9 @@ class Admin(Public):
             self.text(404, "not found")
 
     def do_POST(self):
+        m = re.match(r"^/api/links/([A-Za-z0-9_-]+)/build$", self.path)
+        if m:
+            return self.build(m.group(1))
         if self.path != "/api/links":
             return self.text(404, "not found")
         try:
@@ -957,6 +979,18 @@ class Admin(Public):
         except (ValueError, AttributeError, TypeError) as e:
             return self.json({"error": str(e)}, 400)
         self.json({"token": token}, 201)
+
+    def build(self, token):
+        """"Envoyer l'app": the invitation's iPhone registered and the app built for it."""
+        link = alive(token)
+        if not link or link["kind"] != "invite" or not builds.ready():
+            return self.json({"error": "pas d'invitation à construire ici"}, 404)
+        try:
+            build = builds.start(token, link)
+        except (ValueError, OSError) as e:
+            return self.json({"error": str(e)}, 400)
+        building(token, build)
+        self.json(build, 202)
 
     def do_DELETE(self):
         m = re.match(r"^/api/links/([A-Za-z0-9_-]+)$", self.path)
@@ -982,7 +1016,18 @@ class Admin(Public):
         super().end_headers()
 
 
+def watch_builds():
+    while True:
+        time.sleep(builds.EVERY)
+        try:
+            follow_builds()
+        except Exception as e:  # a look that fails is tried again at the next one
+            print(f"builds: {e}")
+
+
 def main():
+    if builds.ready():
+        threading.Thread(target=watch_builds, daemon=True).start()
     for port, handler in ((PUBLIC_PORT, Public), (ADMIN_PORT, Admin)):
         server = ThreadingHTTPServer(("0.0.0.0", port), handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()

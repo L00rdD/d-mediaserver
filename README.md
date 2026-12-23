@@ -568,6 +568,8 @@ A link to an app leaves a cookie in the browser that opens it, then the tunnel's
 
 Everything goes through a Cloudflare quick tunnel (an address on `trycloudflare.com`, no account nor domain needed) to Portkey's public door, which is never published on the Pi and answers only `/d/<token>` and `/a/<token>` of the links still alive, and an app to the browser holding its cookie; anything else is a 404. A token is 32 random characters: it cannot be guessed, but whoever has the link has what it opens until it expires.
 
+An **invitation** brings someone's iPhone the companion app, d-mediaserver-mobile, without the App Store nor TestFlight. In the *Invitation à l'app* tab, type whom it is for and send the link: on their iPhone, *Enregistrer mon iPhone* hands it a configuration profile that tells Portkey the iPhone's identifier (its UDID), and nothing stays installed. Their line then shows the iPhone; **Envoyer l'app** registers it in your Apple developer account and has GitHub build the app for it, about ten minutes, and their link then offers **Installer l'app**. This needs the app's repository with its App Store Connect key, and a GitHub token for Portkey in `.env` (`PORTKEY_GITHUB_TOKEN`, a fine-grained token on that repository, *Actions: read and write*); without the token, the build is put in `config/portkey/app` by hand.
+
 The tunnel's address changes when it restarts (an update, a reboot of the Pi): a link already sent stops working then, and the page shows it again under the new address. Switch it on in `.env`:
 
 ```bash

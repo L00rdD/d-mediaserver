@@ -157,6 +157,7 @@ let shown = "";       // the tab open
 const cache = {};     // kind -> its titles, or the apps
 let base = "";
 let hours = 48;
+let canBuild = false;  // Portkey can have the app built on GitHub
 
 // http on the home network: the clipboard API is not there, the old way still works
 function copy(text, field) {
@@ -189,6 +190,7 @@ const DOOR = { app: "a", invite: "i" };
 async function refresh(fresh) {
   const s = await (await fetch("/api/links")).json();
   base = s.address;
+  canBuild = s.builds;
   $("tunnel").textContent = base ? "Tunnel ouvert" : "Tunnel en route";
   $("tunnel").title = base || "Le tunnel cherche son adresse, les liens apparaîtront dans un instant.";
   if (!$("lasts").children.length) durations(s.hours);
@@ -243,12 +245,15 @@ function linkRow(l, fresh) {
   };
   acts.append(take, drop);
   row.append(picture(el("img"), l.kind, l.path), what, acts, url);
-  if (l.kind === "invite" && l.device) row.append(deviceLine(l.device));
+  if (l.kind === "invite" && l.device) row.append(deviceLine(l.device, l));
   return row;
 }
 
 // the iPhone an invitation received: its UDID, to add to the Apple developer account
-function deviceLine(d) {
+// where the app built for an invitation stands
+const BUILD = { running: "construction en cours…", done: "app prête pour son iPhone", failed: "la construction a échoué" };
+
+function deviceLine(d, l) {
   const line = el("div", "device");
   const udid = el("input");
   udid.readOnly = true;
@@ -258,7 +263,23 @@ function deviceLine(d) {
   const take = button("t-btn", "Copier l'UDID");
   take.onclick = async () => toast((await copy(udid.value, udid)) ? "UDID copié" : "Sélectionne l'UDID et copie-le");
   line.append(el("span", "", `${d.name || "iPhone"} · ${d.product} · iOS ${d.version}`), udid, take);
+  if (canBuild) line.append(...buildActs(l));
   return line;
+}
+
+// "Envoyer l'app": GitHub registers the iPhone and builds the app for it, Portkey brings it back
+function buildActs(l) {
+  const b = l.build || {};
+  const state = el("span", "build", b.state ? BUILD[b.state] + (b.why ? " : " + b.why : "") : "");
+  const send = button("t-btn t-main", b.state === "done" || b.state === "failed" ? "Renvoyer l'app" : "Envoyer l'app");
+  send.disabled = b.state === "running";
+  send.onclick = async () => {
+    send.disabled = true;
+    const r = await fetch(`/api/links/${l.token}/build`, { method: "POST" });
+    toast(r.ok ? "Construction lancée : l'app sera prête dans une dizaine de minutes" : "La construction n'a pas pu partir : " + ((await r.json()).error || r.status));
+    refresh();
+  };
+  return [send, state];
 }
 
 // ---------- what to send ----------
