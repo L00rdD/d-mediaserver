@@ -8,7 +8,10 @@
 #   PRINTER_HOST=M7.lan       (optional: the printer's name or IP on the network)
 services:
   printer:
-    image: python:3-alpine
+    image: ghcr.io/l00rdd/d-mediaserver-printer:latest
+    build:
+      context: .
+      dockerfile: printer/Dockerfile
     container_name: printer
     init: true
     command: ["python", "-u", "/app/watch.py"]
@@ -18,7 +21,6 @@ services:
       - PRINTER_NAME=${PRINTER_NAME:-}
       - TZ=${TZ:-Europe/Paris}
     volumes:
-      - ./printer:/app:ro
       # printer.json, served by the home page next to disk.json
       - disk-status:/status
     restart: unless-stopped

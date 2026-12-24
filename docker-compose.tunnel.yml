@@ -10,23 +10,21 @@
 # the hash of a password: docker run --rm caddy:latest caddy hash-password -p '<password>'
 services:
   ohara-gate:
-    image: caddy:latest
+    image: ghcr.io/l00rdd/d-mediaserver-ohara-gate:latest
+    build:
+      context: .
+      dockerfile: tunnel/gate.Dockerfile
     container_name: ohara-gate
     environment:
       - GATE_USER=${TUNNEL_USER:-ohara}
       - GATE_HASH=${TUNNEL_HASH:?TUNNEL_HASH in .env, see docker-compose.tunnel.yml}
-    volumes:
-      - ./tunnel/Caddyfile:/etc/caddy/Caddyfile:ro
     restart: unless-stopped
 
   ohara-tunnel:
+    image: ghcr.io/l00rdd/d-mediaserver-ohara-tunnel:latest
     build:
-      dockerfile_inline: |
-        FROM cloudflare/cloudflared:latest AS cloudflared
-        FROM alpine:latest
-        RUN apk add --no-cache curl jq tzdata
-        COPY --from=cloudflared /usr/local/bin/cloudflared /usr/local/bin/cloudflared
-    image: ohara-tunnel:local
+      context: .
+      dockerfile: tunnel/Dockerfile
     container_name: ohara-tunnel
     init: true
     user: ${PUID:-1000}:${PGID:-1000}
@@ -35,7 +33,6 @@ services:
       - TZ=${TZ:-Europe/Paris}
       - TUNNEL_HOUR=${TUNNEL_HOUR:-8}
     volumes:
-      - ./tunnel/run.sh:/tunnel/run.sh:ro
       # where Ohara keeps the Discord channel linked in its settings (the folder: Ohara
       # replaces state.json on each change, a mounted file would stay the old one)
       - ${DATA_ROOT:-/mnt/storage}/manga/.ohara:/manga/.ohara:ro

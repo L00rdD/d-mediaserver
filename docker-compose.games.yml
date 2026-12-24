@@ -36,10 +36,12 @@ services:
     restart: unless-stopped
 
   games-share:
-    image: nginx:alpine
+    image: ghcr.io/l00rdd/d-mediaserver-games-share:latest
+    build:
+      context: .
+      dockerfile: games/Dockerfile
     container_name: games-share
     volumes:
-      - ./games/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ${DATA_ROOT:-/mnt/storage}/games:/games:ro
     ports:
       - ${GAMES_SHARE_PORT:-8586}:80

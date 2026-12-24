@@ -13,7 +13,10 @@
 #   COMPOSE_FILE=...:docker-compose.portkey.yml
 services:
   portkey:
-    image: python:3-alpine
+    image: ghcr.io/l00rdd/d-mediaserver-portkey:latest
+    build:
+      context: .
+      dockerfile: portkey/Dockerfile
     container_name: portkey
     init: true
     user: ${PUID:-1000}:${PGID:-1000}
@@ -36,7 +39,6 @@ services:
     ports:
       - 8589:8589 # the admin page; the public door (8590) stays inside Docker's network
     volumes:
-      - ./portkey:/app:ro
       # movies/, shows/, anime/, manga/ and games/, those that are there
       - ${DATA_ROOT:-/mnt/storage}:/data:ro
       - ./config/portkey:/state
@@ -45,8 +47,6 @@ services:
       - ./config/sonarr/config.xml:/config/sonarr/config.xml:ro
       # services.json: the containers that run, for the apps
       - disk-status:/status:ro
-      # the hub kit's fonts, for the page the links open
-      - ./home/site/theme/fonts:/theme/fonts:ro
     restart: unless-stopped
 
   portkey-tunnel:

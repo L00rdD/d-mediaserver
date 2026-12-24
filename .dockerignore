@@ -1,0 +1,15 @@
+# The images take only what their Dockerfile copies: keep the context small
+config/
+data/
+garp/
+enclosure/
+reports/
+research_notes/
+fakes/
+.git/
+**/__pycache__/
+**/*.pm7
+**/*.pwma
+**/*.pwmx
+.coverage
+.env

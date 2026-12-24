@@ -13,11 +13,12 @@
 # Never forward these ports to the internet.
 services:
   home:
-    image: caddy:latest
+    image: ghcr.io/l00rdd/d-mediaserver-home:latest
+    build:
+      context: .
+      dockerfile: home/Dockerfile
     container_name: home
     volumes:
-      - ./home/Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./home/site:/srv:ro
       - disk-status:/status:ro
     environment:
       # where /cerebro/ fetches Cerebro's sprites (see home/Caddyfile)
@@ -80,7 +81,10 @@ services:
   # shows it and switches it by hand (port 8588, /quiet through Caddy). Host network:
   # the consoles are found by broadcast, and the Pi's own counters are the host's.
   quiet:
-    image: python:3-alpine
+    image: ghcr.io/l00rdd/d-mediaserver-quiet:latest
+    build:
+      context: .
+      dockerfile: quiet/Dockerfile
     container_name: quiet
     init: true
     network_mode: host
@@ -91,7 +95,6 @@ services:
       - LIVEBOX_PASSWORD=${LIVEBOX_PASSWORD:-}
       - QUIET_OTHERS_MBPS=${QUIET_OTHERS_MBPS:-3}
     volumes:
-      - ./quiet:/app:ro
       - disk-status:/status
     restart: unless-stopped
 
@@ -105,7 +108,10 @@ services:
   # Errol card, /screen/settings on port 8584 inside the network). Needs JELLYFIN_API_KEY in .env for the cinema mode; reads the Radarr
   # and Sonarr API keys from their config, read-only.
   screen:
-    image: python:3-alpine
+    image: ghcr.io/l00rdd/d-mediaserver-screen:latest
+    build:
+      context: .
+      dockerfile: screen/Dockerfile
     container_name: screen
     init: true
     command: python /app/feed.py
@@ -119,7 +125,6 @@ services:
     extra_hosts:
       - host.docker.internal:host-gateway
     volumes:
-      - ./screen/feed.py:/app/feed.py:ro
       - ./config/radarr/config.xml:/config/radarr/config.xml:ro
       - ./config/sonarr/config.xml:/config/sonarr/config.xml:ro
       - disk-status:/status

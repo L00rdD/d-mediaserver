@@ -1,0 +1,54 @@
+# Builds the images of the services whose code lives in this repository and publishes
+# them on ghcr.io, for ARM64 (the Pi, most NAS) and x86. The compose files name them
+# (image:), so a machine running the stack pulls them and builds nothing; their build:
+# sections are only the fallback when ghcr.io cannot be reached.
+name: images
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: home, dockerfile: home/Dockerfile }
+          - { name: devices, dockerfile: devices/Dockerfile }
+          - { name: portkey, dockerfile: portkey/Dockerfile }
+          - { name: kpiece, dockerfile: kpiece/Dockerfile }
+          - { name: printer, dockerfile: printer/Dockerfile }
+          - { name: quiet, dockerfile: quiet/Dockerfile }
+          - { name: screen, dockerfile: screen/Dockerfile }
+          - { name: ohara-gate, dockerfile: tunnel/gate.Dockerfile }
+          - { name: ohara-tunnel, dockerfile: tunnel/Dockerfile }
+          - { name: games-share, dockerfile: games/Dockerfile }
+          - { name: transmission-port, dockerfile: vpn/Dockerfile }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/arm64,linux/amd64
+          push: true
+          tags: |
+            ghcr.io/l00rdd/d-mediaserver-${{ matrix.name }}:latest
+            ghcr.io/l00rdd/d-mediaserver-${{ matrix.name }}:${{ github.sha }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}

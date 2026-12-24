@@ -71,7 +71,10 @@ services:
 
   # Keeps Transmission's peer port on the VPN's forwarded port (idle without one)
   transmission-port:
-    image: curlimages/curl:latest
+    image: ghcr.io/l00rdd/d-mediaserver-transmission-port:latest
+    build:
+      context: .
+      dockerfile: vpn/Dockerfile
     container_name: transmission-port
     network_mode: service:gluetun
     depends_on:
@@ -80,7 +83,6 @@ services:
         restart: true
     entrypoint: ["/bin/sh", "/transmission-port.sh"]
     volumes:
-      - ./vpn/transmission-port.sh:/transmission-port.sh:ro
       - ./config/vpn-port:/vpn-port:ro
     labels:
       - autoheal=true

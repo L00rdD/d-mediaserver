@@ -10,7 +10,10 @@
 #   ZEROTIER_NETWORK=<the network id, 16 hex digits>
 services:
   devices:
-    image: python:3-alpine
+    image: ghcr.io/l00rdd/d-mediaserver-devices:latest
+    build:
+      context: .
+      dockerfile: devices/Dockerfile
     container_name: devices
     init: true
     user: ${PUID:-1000}:${PGID:-1000}
@@ -25,7 +28,6 @@ services:
       # nodes); then the card changes them, kept in config/devices/admins.json. None: any device
       - DEVICES_ADMINS=${DEVICES_ADMINS:-}
     volumes:
-      - ./devices:/app:ro
       # the admins as the card changes them (create config/devices before the first start)
       - ./config/devices:/state
       # only the public half of the host's identity (its first field is the node's address)
