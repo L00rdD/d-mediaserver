@@ -8,8 +8,12 @@ const now = () => Date.now() / 1000;
 const pi = { node: "1eb1b19046", name: "dpi", authorized: true, ip: "172.28.165.96", app: "", lastSeen: now() - 30, self: false, server: true };
 const phone = { node: "2e11346321", name: "iPhone", authorized: true, ip: "172.28.150.190", app: "d-mediaserver-mobile/0.1.0", lastSeen: now() - 600, self: true, server: false };
 const waiting = { node: "4c5cd4244b", name: "", authorized: false, ip: "", app: "", lastSeen: 0, self: false, server: false };
-const cells = (li) => li.children.slice(0, 3).map((c) => c.textContent);
-const buttons = (li) => li.children[3].children;
+// a row: the name, then its tags; the address; last seen; the actions, when there are any
+const cells = (li) => [li.children[0].children[0].textContent, li.children[1].textContent, li.children[2].textContent];
+const tags = (li) => li.children[0].children.slice(1).map((t) => t.textContent);
+const buttons = (li) => (li.children[3] ? li.children[3].children : []);
+const click = (b) => b.fire("click", { preventDefault() {} });
+const named = (li, text) => buttons(li).find((b) => b.textContent === text);
 
 function userAgent(ua) {
   Object.defineProperty(globalThis, "navigator", { value: { userAgent: ua }, configurable: true, writable: true });
@@ -24,10 +28,13 @@ test("the devices, the ones waiting first, as the service lists them", async () 
   assert.equal(text("state"), "1 waiting");
   assert.ok(card.classList.contains("waiting"));
   const rows = part("list").children;
-  assert.deepEqual(cells(rows[0]), ["4c5cd4244b", "4c5cd4244b · waiting", "never seen"]);
+  assert.deepEqual(cells(rows[0]), ["4c5cd4244b", "asks to join", "never seen"]);
+  assert.deepEqual(tags(rows[0]), ["waiting"]);
   assert.ok(rows[0].classList.contains("waiting"));
-  assert.deepEqual(cells(rows[1]), ["dpi · server", "172.28.165.96", "just now"]);
-  assert.deepEqual(cells(rows[2]), ["iPhone · this device", "172.28.150.190", "app · 10 min ago"]);
+  assert.deepEqual(cells(rows[1]), ["dpi", "172.28.165.96", "just now"]);
+  assert.deepEqual(tags(rows[1]), ["server"]);
+  assert.deepEqual(cells(rows[2]), ["iPhone", "172.28.150.190", "10 min ago"]);
+  assert.deepEqual(tags(rows[2]), ["this device", "app"]);
   assert.deepEqual(buttons(rows[0]).map((b) => b.textContent), ["Let in"]);
   assert.deepEqual(buttons(rows[1]).map((b) => b.textContent), ["Rename"], "the server cannot be removed");
   assert.deepEqual(buttons(rows[2]).map((b) => b.textContent), ["Rename", "Make admin", "Remove"]);
@@ -39,9 +46,9 @@ test("admins are marked, made and dropped, but not the device asking", async () 
   const { calls, part } = page({ id: "devices", answers: { [STATUS]: { admin: true, devices: [pi, me, mac, { ...phone, self: false }] }, "/devices/api/admin": {} } });
   await run("devices.js");
   const rows = part("list").children;
-  assert.deepEqual(cells(rows[1])[0], "iPhone · admin · this device");
+  assert.deepEqual(tags(rows[1]), ["admin", "this device", "app"]);
   assert.deepEqual(buttons(rows[1]).map((b) => b.textContent), ["Rename", "Remove"], "no dropping itself");
-  assert.deepEqual(cells(rows[2])[0], "Mac · admin");
+  assert.deepEqual(tags(rows[2]), ["admin", "app"]);
   assert.deepEqual(buttons(rows[2]).map((b) => b.textContent), ["Rename", "Drop admin", "Remove"]);
   assert.deepEqual(buttons(rows[3]).map((b) => b.textContent), ["Rename", "Make admin", "Remove"]);
   await buttons(rows[2])[1].fire("click", { preventDefault() {} });
@@ -84,30 +91,64 @@ test("letting a device in posts its node and reads the list again", async () => 
   assert.equal(text("state"), "1 device");
 });
 
-test("renaming asks the name; an empty one changes nothing", async () => {
+test("a waiting device with a name shows its node as its address", async () => {
+  const { part } = page({ id: "devices", answers: { [STATUS]: { devices: [{ ...waiting, name: "Pixel" }] } } });
+  await run("devices.js");
+  assert.deepEqual(cells(part("list").children[0]), ["Pixel", "4c5cd4244b", "never seen"]);
+});
+
+test("renaming opens a field in the card; an empty name changes nothing, Cancel closes it", async () => {
   const { calls, part } = page({ id: "devices", answers: { [STATUS]: { devices: [phone] }, "/devices/api/rename": {} } });
   await run("devices.js");
-  const rename = buttons(part("list").children[0])[0];
-  window.prompt = () => "  ";
-  await rename.fire("click", { preventDefault() {} });
-  window.prompt = (question, value) => (assert.equal(value, "iPhone"), " Pixel ");
-  await rename.fire("click", { preventDefault() {} });
+  const list = part("list");
+  await click(named(list.children[0], "Rename"));
+  let [form] = buttons(list.children[0]);
+  const [input, save, cancel] = form.children;
+  assert.equal(form.tagName, "FORM");
+  assert.equal(input.value, "iPhone");
+  assert.equal(save.type, "submit");
+  await click(cancel);
+  assert.deepEqual(buttons(list.children[0]).map((b) => b.textContent), ["Rename", "Make admin", "Remove"]);
+  await click(named(list.children[0], "Rename"));
+  [form] = buttons(list.children[0]);
+  form.children[0].value = "  ";
+  await form.fire("submit", { preventDefault() {} });
+  await click(named(list.children[0], "Rename"));
+  [form] = buttons(list.children[0]);
+  form.children[0].value = " Pixel ";
+  await form.fire("submit", { preventDefault() {} });
   await settle();
   const posts = calls.filter((c) => c.url === "/devices/api/rename");
   assert.equal(posts.length, 1);
   assert.deepEqual(JSON.parse(posts[0].options.body), { node: "2e11346321", name: "Pixel" });
+  assert.equal(named(list.children[0], "Rename").textContent, "Rename", "the field is closed");
 });
 
-test("removing asks first", async () => {
+test("removing asks in the card first", async () => {
   const { calls, part } = page({ id: "devices", answers: { [STATUS]: { devices: [phone] }, "/devices/api/forget": {} } });
   await run("devices.js");
-  const remove = buttons(part("list").children[0]).find((b) => b.textContent === "Remove");
-  window.confirm = () => false;
-  await remove.fire("click", { preventDefault() {} });
-  window.confirm = () => true;
-  await remove.fire("click", { preventDefault() {} });
+  const list = part("list");
+  await click(named(list.children[0], "Remove"));
+  assert.deepEqual(buttons(list.children[0]).map((b) => b.textContent), ["Remove for good?", "Remove", "Cancel"]);
+  await click(named(list.children[0], "Cancel"));
+  assert.equal(calls.filter((c) => c.url === "/devices/api/forget").length, 0);
+  await click(named(list.children[0], "Remove"));
+  const remove = named(list.children[0], "Remove");
+  assert.equal(remove.className, "dv-danger");
+  await click(remove);
   await settle();
-  assert.equal(calls.filter((c) => c.url === "/devices/api/forget").length, 1);
+  const posts = calls.filter((c) => c.url === "/devices/api/forget");
+  assert.deepEqual(posts.map((c) => JSON.parse(c.options.body)), [{ node: "2e11346321" }]);
+});
+
+test("the 20 s look leaves a device being renamed alone", async () => {
+  const { calls, part, timers } = page({ id: "devices", answers: { [STATUS]: { devices: [phone] } } });
+  await run("devices.js");
+  await click(named(part("list").children[0], "Rename"));
+  const looks = calls.length;
+  await timers[0].fn();
+  assert.equal(calls.length, looks);
+  assert.equal(buttons(part("list").children[0])[0].tagName, "FORM");
 });
 
 test("a refused action leaves the card as it was", async () => {
@@ -182,7 +223,7 @@ test("on a device that is no admin, the card is only a list", async () => {
   const { part } = page({ id: "devices", answers: { [STATUS]: { admin: false, devices: [waiting, phone] } } });
   await run("devices.js");
   const rows = part("list").children;
-  assert.deepEqual(cells(rows[0]), ["4c5cd4244b", "4c5cd4244b · waiting", "never seen"]);
+  assert.deepEqual(cells(rows[0]), ["4c5cd4244b", "asks to join", "never seen"]);
   assert.deepEqual(buttons(rows[0]), []);
   assert.deepEqual(buttons(rows[1]), []);
 });

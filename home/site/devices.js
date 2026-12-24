@@ -2,8 +2,8 @@
 // waiting for authorization first (the optional devices service, /devices/ through Caddy,
 // routes in contracts/mobile.json). A waiting device is let in with one click; the others
 // can be renamed, made admins or no longer, or removed for good (they no longer show, even
-// when still asking to join), but the server itself. Only on an admin device: elsewhere the
-// card is a list. In the
+// when still asking to join), but the server itself; renaming and removing open in the
+// card itself. Only on an admin device: elsewhere the card is a list. In the
 // d-mediaserver-mobile app (its user agent), a button opens the app's own settings through
 // its bridge. When the service does not answer, the card stays hidden.
 (async () => {
@@ -41,6 +41,19 @@
     return `${Math.floor(m / 1440)} days ago`;
   };
 
+  // What the card shows between two looks at the service, and the device being renamed or
+  // removed: it waits for Save or Remove, so the 20 s look leaves it alone
+  let last = null;
+  let pending = null;
+  const show = () => last && paint(last);
+  const refresh = async () => {
+    try {
+      last = await ask("status.json");
+    } catch {}
+    show();
+  };
+
+  // a button that asks the service, then reads the list again
   const button = (label, act) => {
     const b = el("button", label);
     b.type = "button";
@@ -49,45 +62,88 @@
       try {
         await act();
       } catch {}
+      pending = null;
       await refresh();
     });
     return b;
   };
+  // a button that only changes what the card shows
+  const local = (label, next) => {
+    const b = el("button", label);
+    b.type = "button";
+    b.addEventListener("click", (event) => {
+      event.preventDefault();
+      pending = next;
+      show();
+    });
+    return b;
+  };
 
-  // What can be done with a device: let it in, or rename it and take it away
+  // Renaming and removing are asked in the card: the app's web view has no prompt() nor confirm()
+  const renaming = (d) => {
+    const form = el("form");
+    form.className = "dv-edit";
+    const input = el("input");
+    input.value = d.name;
+    input.maxLength = 64;
+    input.setAttribute("aria-label", `Name of ${d.name || d.node}`);
+    const save = el("button", "Save");
+    save.type = "submit";
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const name = input.value.trim();
+      try {
+        if (name) await ask("rename", { node: d.node, name });
+      } catch {}
+      pending = null;
+      await refresh();
+    });
+    form.append(input, save, local("Cancel", null));
+    setTimeout(() => input.focus?.());
+    return form;
+  };
+  const removing = (d) => {
+    const remove = button("Remove", () => ask("forget", { node: d.node }));
+    remove.className = "dv-danger";
+    return [el("span", "Remove for good?"), remove, local("Cancel", null)];
+  };
+
+  // What can be done with a device: let it in, or rename it, make it an admin, take it away
+  const choices = (d) => {
+    if (!d.authorized) return [button("Let in", () => ask("authorize", { node: d.node }))];
+    const all = [local("Rename", { node: d.node, act: "rename" })];
+    // an admin cannot drop itself: there is always one left
+    if (!d.server && !(d.admin && d.self)) all.push(button(d.admin ? "Drop admin" : "Make admin", () => ask("admin", { node: d.node, admin: !d.admin })));
+    if (!d.server) all.push(local("Remove", { node: d.node, act: "forget" }));
+    return all;
+  };
   const actions = (d) => {
     const span = el("span");
-    span.className = "errol-looks";
-    if (!d.authorized) {
-      span.append(button("Let in", () => ask("authorize", { node: d.node })));
-      return span;
-    }
-    span.append(
-      button("Rename", async () => {
-        const name = window.prompt(`Name of ${d.name || d.node}`, d.name);
-        if (name && name.trim()) await ask("rename", { node: d.node, name: name.trim() });
-      }),
-    );
-    if (!d.server && !(d.admin && d.self)) {
-      // an admin cannot drop itself: there is always one left
-      span.append(button(d.admin ? "Drop admin" : "Make admin", () => ask("admin", { node: d.node, admin: !d.admin })));
-    }
-    if (!d.server) {
-      span.append(
-        button("Remove", async () => {
-          if (window.confirm(`Remove ${d.name || d.node} for good? It will not come back as waiting.`)) await ask("forget", { node: d.node });
-        }),
-      );
-    }
+    span.className = "errol-looks dv-acts";
+    const act = pending && pending.node === d.node ? pending.act : "";
+    if (act === "rename") span.append(renaming(d));
+    else if (act === "forget") span.append(...removing(d));
+    else span.append(...choices(d));
     return span;
   };
 
-  const label = (d) => {
-    const name = d.name || d.node;
-    const role = d.admin ? " · admin" : "";
-    if (d.server) return `${name} · server`;
-    if (d.self) return `${name}${role} · this device`;
-    return name + role;
+  // the name, then what the device is: server, admin, this device, app, waiting
+  const who = (d) => {
+    const span = el("span");
+    span.className = "dv-who";
+    span.append(el("b", d.name || d.node));
+    const tags = [d.server && "server", d.admin && !d.server && "admin", d.self && "this device", d.app && "app", !d.authorized && "waiting"];
+    for (const tag of tags.filter(Boolean)) {
+      const em = el("em", tag);
+      em.className = "dv-tag";
+      span.append(em);
+    }
+    return span;
+  };
+  const cell = (cls, text) => {
+    const span = el("span", text);
+    span.className = cls;
+    return span;
   };
 
   const paint = (s) => {
@@ -99,24 +155,23 @@
     list.textContent = "";
     for (const d of s.devices) {
       const li = el("li");
+      li.className = "dv-row";
       li.classList.toggle("waiting", !d.authorized);
+      // a device waiting has no address yet; its node is already its name, unless it has one
+      const addr = d.authorized ? d.ip : d.name ? d.node : "asks to join";
+      li.append(who(d), cell("dv-addr", addr), cell("dv-seen", ago(d.lastSeen)));
       // an older service says nothing of admins: any device may
-      li.append(el("span", label(d)), el("span", d.authorized ? d.ip : `${d.node} · waiting`), el("span", d.app ? `app · ${ago(d.lastSeen)}` : ago(d.lastSeen)), s.admin === false ? el("span") : actions(d));
+      if (s.admin !== false) li.append(actions(d));
       list.append(li);
     }
   };
 
-  const refresh = async () => {
-    try {
-      paint(await ask("status.json"));
-    } catch {}
-  };
-
   try {
-    paint(await ask("status.json"));
+    last = await ask("status.json");
   } catch {
     return;
   }
+  paint(last);
   const settings = card.querySelector('[data-dv="app"]');
   if (settings && inApp) {
     settings.hidden = false;
@@ -126,6 +181,6 @@
     });
   }
   // a phone just installed waits to be let in: look again every 20 s
-  setInterval(refresh, 20000);
+  setInterval(() => (pending ? undefined : refresh()), 20000);
   card.hidden = false;
 })();

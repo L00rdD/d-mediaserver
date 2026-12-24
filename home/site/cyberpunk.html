@@ -739,14 +739,41 @@
     /* Turtle card: hidden until the quiet service answers /quiet (see quiet.js) */
     .quiet-why { display: block; margin-top: 8px; color: var(--muted); }
     .devices { animation-delay: 0.6s; }
-    /* Devices card: hidden until the devices service answers on /devices/ (see devices.js) */
-    .devices .ss-list li { grid-template-columns: 1.4fr 1.1fr 1fr 20em; }
-    /* the buttons' display would win over [hidden] */
+    /* Devices card: hidden until the devices service answers on /devices/ (see devices.js).
+       One row per device: name and tags, address, last seen, actions. In a narrow card (a
+       phone, a column) the row stacks: name and last seen, the address, then the buttons
+       across the whole card. */
+    .devices { container-type: inline-size; }
     .devices [hidden] { display: none !important; }
-    @media (max-width: 640px) { .devices .ss-list li { grid-template-columns: 1fr auto; } }
-    .devices .ss-list li.waiting { color: var(--yellow); }
-    .devices .errol-looks { display: inline-flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+    .devices .ss-list { gap: 0; }
+    .devices .ss-list li.dv-row { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 0.8fr) auto; gap: 6px 14px; padding: 10px 0; border-top: 1px solid var(--t-line); }
+    .devices .ss-list li.dv-row:first-child { border-top: 0; }
+    .devices .ss-list li.dv-row.waiting { padding-left: 10px; box-shadow: inset 2px 0 var(--t-highlight); }
+    .devices .dv-who { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+    .devices .dv-who b { color: var(--t-text); overflow-wrap: anywhere; }
+    .devices .dv-tag { padding: 1px 6px; border: 1px solid var(--t-accent-soft); color: var(--t-accent); font: normal 400 0.6rem/1.4 var(--t-font-mono); letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; }
+    .devices li.waiting .dv-tag { color: var(--t-on-highlight); background: var(--t-highlight); border-color: var(--t-highlight); }
+    .devices .dv-addr, .devices .dv-seen { color: var(--t-muted); overflow-wrap: anywhere; }
+    .devices .ss-list li .dv-seen { text-align: right; }
+    .devices .dv-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+    .devices .dv-acts > span { color: var(--t-highlight); }
+    .devices .dv-acts button.dv-danger { color: var(--t-down); border-color: var(--t-down); }
+    .devices .dv-acts button.dv-danger:hover, .devices .dv-acts button.dv-danger:focus-visible { color: var(--t-bg); background: var(--t-down); border-color: var(--t-down); }
+    .devices .dv-edit { display: flex; flex: 1 1 auto; gap: 6px; }
+    .devices .dv-edit input { flex: 1 1 10em; min-width: 0; padding: 4px 8px; border: 1px solid var(--t-accent-soft); border-radius: 0; color: var(--t-text); background: var(--t-accent-faint); font: inherit; }
+    .devices .dv-edit input:focus { outline: none; border-color: var(--t-highlight); }
     .devices .dv-app { margin-top: 12px; }
+    @container (max-width: 620px) {
+      .devices .ss-list li.dv-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who seen" "addr addr" "acts acts"; gap: 4px 10px; padding: 12px 0; }
+      .devices .dv-who { grid-area: who; }
+      .devices .dv-addr { grid-area: addr; }
+      .devices .dv-seen { grid-area: seen; align-self: start; white-space: nowrap; }
+      .devices .dv-acts { grid-area: acts; margin-top: 6px; }
+      .devices .dv-acts > span { flex-basis: 100%; text-align: left; }
+      .devices .dv-acts button { flex: 1 1 0; min-height: 40px; padding-inline: 6px; letter-spacing: 0.06em; white-space: nowrap; }
+      .devices .dv-edit { flex-wrap: wrap; }
+      .devices .dv-edit input { flex-basis: 100%; min-height: 40px; font-size: 16px; } /* 16px: iOS zooms in on smaller fields */
+    }
   </style>
   <script>
     // The boot sequence only plays on the first visit of the tab session
