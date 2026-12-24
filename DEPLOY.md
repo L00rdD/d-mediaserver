@@ -117,7 +117,7 @@ Run them from the `mediaserver` folder.
 | To | Command |
 | :--- | :--- |
 | Update the apps | `docker compose pull && docker compose up -d` |
-| Update this project | `git pull && docker compose up -d && docker compose restart home` |
+| Update this project | `git pull && docker compose pull && docker compose up -d` (its own services are images too, published on ghcr.io) |
 | Apply a change made in `.env` | `docker compose up -d` |
 | Stop everything | `docker compose down` |
 | See what an app says | `docker compose logs --tail 50 radarr` |

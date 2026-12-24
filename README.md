@@ -436,7 +436,7 @@ Run these from the `mediaserver` folder on the Pi.
 
 | To | Command |
 | :--- | :--- |
-| Get the latest version of this project | `git pull && docker compose up -d` |
+| Get the latest version of this project | `git pull && docker compose pull && docker compose up -d` (the home page and the small services are images published on ghcr.io by `.github/workflows/images.yml`) |
 | ... and the home page changed | nothing more: reload the page |
 | ... and `watchdog/` or `hotspot/` changed | `sudo ./watchdog/install.sh` or `sudo ./hotspot/install.sh` |
 | ... and Garp changed | `git -C garp pull`, then `docker compose up -d --build garp crowdsec` (and `sudo ./garp/install.sh` if its Lynis files changed) |
