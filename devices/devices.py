@@ -14,6 +14,12 @@ server's ZeroTier address to administer. By the node and not by the name: a phon
 itself. With no admin at all, any device may. An admin cannot drop itself: there is always
 one left.
 
+A device is of the role "admin" or "member". Every app of the home page shows to everyone
+until an admin hides it from all the members, or from one device (POST /devices/api/views); a
+device does not show the apps hidden from its role and the ones hidden from itself. They are
+kept in VIEWS_FILE and status.json tells each device the ones it does not show. An admin
+sees everything. Only the page hides them: their ports stay open on the network.
+
 The routes are those of contracts/mobile.json ("devices"), served on DEVICES_PORT behind
 the home page (Caddy, /devices/). The server's own node (ZEROTIER_SELF, or the identity of
 the host's ZeroTier mounted at /zerotier/identity.public) cannot be forgotten.
@@ -41,6 +47,11 @@ NODE = re.compile(r"^[0-9a-f]{10}$")
 ADMINS = {n.strip().lower() for n in os.environ.get("DEVICES_ADMINS", "").split(",") if n.strip()}
 # the admin nodes as the card changes them; ADMINS until the first change
 ADMINS_FILE = os.environ.get("DEVICES_ADMINS_FILE", "/state/admins.json")
+# the apps of the home page hidden from each role but admin, and from single devices:
+# {"member": ["radarr", ...], "devices": {"2e11346321": ["kirby", ...]}}
+VIEWS_FILE = os.environ.get("DEVICES_VIEWS_FILE", "/state/views.json")
+ROLES = ("member",)  # the roles an app can be hidden from: an admin sees everything
+APP = re.compile(r"^[a-z0-9-]{1,32}$")
 
 cache = {"at": 0.0, "members": []}
 lock = threading.Lock()
@@ -152,11 +163,51 @@ def admin(caller):
                for m in members())
 
 
+def app_list(apps):
+    """The valid app names of a saved list, sorted; nothing when it is no list."""
+    return sorted({a for a in apps if isinstance(a, str) and APP.match(a)}) if isinstance(apps, list) else []
+
+
+def views(path=None):
+    """The apps hidden from each role and from single devices: {"member": [...], "devices":
+    {node: [...]}}; nothing hidden without the file."""
+    try:
+        with open(path or VIEWS_FILE) as f:
+            saved = json.load(f)
+    except (OSError, ValueError):
+        saved = {}
+    saved = saved if isinstance(saved, dict) else {}
+    nodes = saved.get("devices") if isinstance(saved.get("devices"), dict) else {}
+    hidden = {role: app_list(saved.get(role)) for role in ROLES}
+    hidden["devices"] = {n: app_list(apps) for n, apps in nodes.items() if NODE.match(n) and app_list(apps)}
+    return hidden
+
+
+def hidden_from(caller, hidden):
+    """The apps a member does not show: its role's, and its own when it is a device of the network."""
+    own = set()
+    for member in members():
+        if caller in addresses(member):
+            own = set(hidden["devices"].get(member.get("nodeId"), []))
+    return sorted(set(hidden["member"]) | own)
+
+
+def save_views(hidden, path=None):
+    path = path or VIEWS_FILE
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path + ".tmp", "w") as f:
+        json.dump(hidden, f)
+    os.replace(path + ".tmp", path)
+
+
 def status(caller):
     own, nodes = own_node(), admins()
     listed = [device(m, caller, own, nodes) for m in members() if not m.get("hidden")]
     listed.sort(key=lambda d: (d["authorized"], not d["server"], d["name"].lower() or "~", d["node"]))
-    return {"network": NETWORK, "admin": admin(caller), "devices": listed}
+    hidden = views()
+    if admin(caller):
+        return {"network": NETWORK, "admin": True, "role": "admin", "hidden": [], "views": hidden, "devices": listed}
+    return {"network": NETWORK, "admin": False, "role": "member", "hidden": hidden_from(caller, hidden), "devices": listed}
 
 
 def member_at(caller):
@@ -222,17 +273,49 @@ def make_admin(body, caller):
 
 
 def forget_admin(body, _caller):
-    """Removing a device takes its admin right away too."""
+    """Removing a device takes its admin right away too, and the apps hidden from it."""
     forget(body)
     with lock:
         nodes = admins()
         if body["node"] in nodes:
             save_admins(nodes - {body["node"]})
+        hidden = views()
+        if hidden["devices"].pop(body["node"], None) is not None:
+            save_views(hidden)
+
+
+def shown_to(body):
+    """Who an app is shown to or hidden from: a role, or a device by its node."""
+    if "node" in body:
+        return "devices", known(body["node"])
+    if body.get("role") not in ROLES:
+        raise Refused(400, f"role: {' or '.join(ROLES)}, or a node")
+    return body["role"], None
+
+
+def show_app(body, _caller):
+    """Shows an app of the home page to a role or a device, or hides it from them."""
+    app, shown = body.get("app"), body.get("shown")
+    if not isinstance(app, str) or not APP.match(app):
+        raise Refused(400, "not an app")
+    if not isinstance(shown, bool):
+        raise Refused(400, "shown: true or false")
+    group, node = shown_to(body)
+    with lock:
+        hidden = views()
+        lists = hidden["devices"] if node else hidden
+        key = node or group
+        apps = set(lists.get(key, []))
+        lists[key] = sorted(apps - {app} if shown else apps | {app})
+        if node and not lists[key]:
+            del lists[key]
+        save_views(hidden)
 
 
 # each action takes the request's body and the address of the admin device asking
 ACTIONS = {"/devices/api/authorize": lambda body, _: authorize(body), "/devices/api/rename": lambda body, _: rename(body),
-           "/devices/api/forget": forget_admin, "/devices/api/admin": make_admin}
+           "/devices/api/forget": forget_admin, "/devices/api/admin": make_admin,
+           "/devices/api/views": show_app}
 
 
 class Api(BaseHTTPRequestHandler):

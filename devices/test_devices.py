@@ -68,6 +68,7 @@ class Setup(unittest.TestCase):
             mock.patch.object(devices, "TOKEN", "secret"),
             mock.patch.object(devices, "SELF", PI),
             mock.patch.object(devices, "ADMINS_FILE", os.path.join(self.tmp(), "state", "admins.json")),
+            mock.patch.object(devices, "VIEWS_FILE", os.path.join(self.tmp(), "state", "views.json")),
         ]
         for p in patches:
             p.start()
@@ -236,6 +237,83 @@ class AdminHttp(Admins):
         self.assertEqual(devices.admins(), {"a5d5c7f244"})
 
 
+class Views(Admins):
+    """Every app shows to everyone until an admin hides it from the members."""
+
+    def test_by_default_nothing_is_hidden(self):
+        self.assertEqual(devices.views(), {"member": [], "devices": {}})
+        member = devices.status("172.28.150.190")
+        self.assertEqual((member["role"], member["hidden"]), ("member", []))
+        self.assertNotIn("views", member, "a member is not told what the others see")
+
+    def test_an_admin_sees_everything_and_the_members_what_is_left(self):
+        devices.save_views({"member": ["radarr", "prowlarr"]})
+        admin = devices.status("172.28.115.163")
+        self.assertEqual((admin["role"], admin["hidden"]), ("admin", []))
+        self.assertEqual(admin["views"], {"member": ["prowlarr", "radarr"], "devices": {}})
+        self.assertEqual(devices.status("192.168.1.20")["hidden"], ["prowlarr", "radarr"], "the home network is a member")
+
+    def test_a_broken_file_hides_nothing(self):
+        os.makedirs(os.path.dirname(devices.VIEWS_FILE), exist_ok=True)
+        for broken in ("{", "[1]", '{"member": "radarr"}'):
+            with open(devices.VIEWS_FILE, "w") as f:
+                f.write(broken)
+            self.assertEqual(devices.views(), {"member": [], "devices": {}}, broken)
+        with open(devices.VIEWS_FILE, "w") as f:
+            f.write('{"member": ["radarr", "Bad App", 3], "guest": ["x"], '
+                    '"devices": {"2e11346321": ["kirby", 4], "nope": ["x"], "4c5cd4244b": "kirby", "a5d5c7f244": []}}')
+        self.assertEqual(devices.views(), {"member": ["radarr"], "devices": {"2e11346321": ["kirby"]}})
+        with open(devices.VIEWS_FILE, "w") as f:
+            f.write('{"devices": [1]}')
+        self.assertEqual(devices.views(), {"member": [], "devices": {}})
+
+    def test_a_device_does_not_show_its_role_s_apps_nor_its_own(self):
+        devices.save_views({"member": ["radarr"], "devices": {"2e11346321": ["kirby", "radarr"], "4c5cd4244b": ["ohara"]}})
+        self.assertEqual(devices.status("172.28.150.190")["hidden"], ["kirby", "radarr"])
+        self.assertEqual(devices.status("192.168.1.20")["hidden"], ["radarr"], "no device: only the role")
+        self.assertEqual(devices.status("172.28.115.163")["hidden"], [], "an admin sees everything")
+
+
+class ViewsHttp(AdminHttp):
+    def test_an_admin_hides_and_shows_an_app_to_the_members(self):
+        mac, phone = "172.28.115.163", "172.28.150.190"
+        hide = {"app": "radarr", "role": "member", "shown": False}
+        self.assertEqual(self.post("/devices/api/views", hide, phone), 403)
+        self.assertEqual(devices.views(), {"member": [], "devices": {}})
+        self.assertEqual(self.post("/devices/api/views", hide, mac), 204)
+        self.assertEqual(self.post("/devices/api/views", hide, mac), 204, "twice is once")
+        self.assertEqual(devices.views(), {"member": ["radarr"], "devices": {}})
+        self.assertEqual(self.post("/devices/api/views", {**hide, "shown": True}, mac), 204)
+        self.assertEqual(devices.views(), {"member": [], "devices": {}})
+
+    def test_an_admin_hides_an_app_from_one_device(self):
+        mac = "172.28.115.163"
+        hide = {"app": "kirby", "node": "2e11346321", "shown": False}
+        self.assertEqual(self.post("/devices/api/views", hide, "172.28.150.190"), 403)
+        self.assertEqual(self.post("/devices/api/views", hide, mac), 204)
+        self.assertEqual(self.post("/devices/api/views", {**hide, "app": "ohara"}, mac), 204)
+        self.assertEqual(devices.views()["devices"], {"2e11346321": ["kirby", "ohara"]})
+        self.assertEqual(devices.status("172.28.150.190")["hidden"], ["kirby", "ohara"])
+        self.assertEqual(self.post("/devices/api/views", {**hide, "shown": True}, mac), 204)
+        self.assertEqual(self.post("/devices/api/views", {**hide, "app": "ohara", "shown": True}, mac), 204)
+        self.assertEqual(devices.views()["devices"], {}, "nothing left hidden: the device is dropped")
+        self.assertEqual(self.post("/devices/api/views", {**hide, "node": "zz"}, mac), 400)
+        self.assertEqual(self.post("/devices/api/views", {**hide, "node": "0000000000"}, mac), 404)
+
+    def test_a_removed_device_takes_its_hidden_apps_with_it(self):
+        devices.save_views({"member": [], "devices": {"2e11346321": ["kirby"], "4c5cd4244b": ["ohara"]}})
+        self.assertEqual(self.post("/devices/api/forget", {"node": "2e11346321"}, "172.28.115.163"), 204)
+        self.assertEqual(devices.views()["devices"], {"4c5cd4244b": ["ohara"]})
+        self.assertEqual(self.post("/devices/api/forget", {"node": "a5d5c7f244"}, "172.28.150.190"), 403)
+
+    def test_bad_bodies_change_nothing(self):
+        mac = "172.28.115.163"
+        for body in ({"app": "Radarr!", "role": "member", "shown": False}, {"app": "radarr", "role": "admin", "shown": False},
+                     {"app": "radarr", "role": "member", "shown": "no"}, {"role": "member", "shown": False}):
+            self.assertEqual(self.post("/devices/api/views", body, mac), 400, body)
+        self.assertEqual(devices.views(), {"member": [], "devices": {}})
+
+
 class OwnNode(unittest.TestCase):
     def test_read_from_the_identity_when_not_given(self):
         with tempfile.NamedTemporaryFile("w", delete=False) as f:
@@ -344,6 +422,11 @@ class Contract(unittest.TestCase):
     def test_the_status_says_whether_the_asking_device_is_an_admin(self):
         answer = self.contract["devices"]["routes"]["GET /devices/api/status.json"]["answer"]
         self.assertIn("admin", answer)
+
+    def test_the_status_says_the_role_and_the_apps_hidden(self):
+        answer = self.contract["devices"]["routes"]["GET /devices/api/status.json"]["answer"]
+        for key in ("role", "hidden", "views"):
+            self.assertIn(key, answer)
 
     def test_the_app_is_recognised_by_its_user_agent(self):
         self.assertEqual(devices.APP_PREFIX, self.contract["userAgent"]["prefix"])

@@ -1,7 +1,7 @@
 // Tests of the Devices card (home/site/devices.js) on a fake page
 const test = require("node:test");
 const assert = require("node:assert");
-const { page, run, settle } = require("./cards-page.cjs");
+const { element, page, run, settle } = require("./cards-page.cjs");
 
 const STATUS = "/devices/api/status.json";
 const now = () => Date.now() / 1000;
@@ -232,4 +232,151 @@ test("on an admin device, the buttons are there", async () => {
   const { part } = page({ id: "devices", answers: { [STATUS]: { admin: true, devices: [waiting] } } });
   await run("devices.js");
   assert.deepEqual(buttons(part("list").children[0]).map((b) => b.textContent), ["Let in"]);
+});
+
+// the page's apps: an element per data-app, as document.querySelectorAll("[data-app]") finds them
+function appsOnPage(...names) {
+  const all = names.map((name) => Object.assign(element("a"), { dataset: { app: name } }));
+  return { all, html: { querySelectorAll: (sel) => (sel === "[data-app]" ? all : []) } };
+}
+const off = (all) => all.filter((e) => e.classList.contains("role-off")).map((e) => e.dataset.app);
+
+test("closed, the card says how many, online, waiting, and who this device is", async () => {
+  const { card, text, part } = page({ id: "devices", answers: { [STATUS]: { role: "admin", devices: [waiting, pi, phone] } } });
+  await run("devices.js");
+  assert.deepEqual([text("count"), text("online"), text("waiting")], ["2", "1", "1"], "the phone was seen 10 min ago");
+  assert.equal(text("me"), "iPhone · admin");
+  assert.equal(part("details").hidden, true);
+  assert.ok(!card.classList.contains("open"));
+});
+
+test("the waiting box hides when nobody waits; a member, or a browser that is no member, is told so", async () => {
+  const box = element("div");
+  box.hidden = false;
+  let p = page({ id: "devices", answers: { [STATUS]: { admin: false, role: "member", devices: [pi, phone] } } });
+  p.part("waiting").parentElement = box;
+  await run("devices.js");
+  assert.equal(box.hidden, true);
+  assert.equal(p.text("me"), "iPhone · member");
+  p = page({ id: "devices", answers: { [STATUS]: { admin: false, devices: [pi] } } });
+  await run("devices.js");
+  assert.equal(p.text("me"), "This browser · member", "an older service: the role from admin");
+  p = page({ id: "devices", answers: { [STATUS]: { devices: [{ ...pi, self: true, name: "" }] } } });
+  await run("devices.js");
+  assert.equal(p.text("me"), "1eb1b19046 · admin");
+});
+
+test("a click on the face opens the list, another or Enter closes it", async () => {
+  const { card, part, text } = page({ id: "devices", answers: { [STATUS]: { devices: [pi] } } });
+  await run("devices.js");
+  const face = part("open");
+  await face.fire("click", { preventDefault() {} });
+  assert.equal(part("details").hidden, false);
+  assert.ok(card.classList.contains("open"));
+  assert.equal(face.getAttribute("aria-expanded"), "true");
+  assert.equal(text("more"), "Close ↑");
+  await face.fire("keydown", { key: "a", preventDefault() {} });
+  assert.equal(part("details").hidden, false, "another key does nothing");
+  await face.fire("keydown", { key: "Enter", preventDefault() {} });
+  assert.equal(part("details").hidden, true);
+  assert.equal(text("more"), "Details →");
+});
+
+test("an admin sees every app and ticks the ones members see", async () => {
+  const { all, html } = appsOnPage("jellyfin", "radarr", "radarr", "kpiece", "mystery");
+  const answer = { role: "admin", admin: true, hidden: [], views: { member: ["radarr"] }, devices: [phone] };
+  const { calls, part } = page({ id: "devices", html, answers: { [STATUS]: answer, "/devices/api/views": {} } });
+  await run("devices.js");
+  assert.deepEqual(off(all), [], "an admin hides nothing");
+  assert.equal(part("views").hidden, false);
+  const labels = part("apps").children.map((li) => li.children[0]);
+  assert.deepEqual(labels.map((l) => l.children[1]), ["Jellyfin", "Radarr", "One Piece", "mystery"], "once each, named");
+  assert.deepEqual(labels.map((l) => l.children[0].checked), [true, false, true, true]);
+  const box = labels[0].children[0];
+  box.checked = false;
+  await box.fire("change");
+  await settle();
+  const post = calls.find((c) => c.url === "/devices/api/views");
+  assert.deepEqual(JSON.parse(post.options.body), { app: "jellyfin", role: "member", shown: false });
+});
+
+test("a member hides the apps the service says, and no choices", async () => {
+  const { all, html } = appsOnPage("jellyfin", "radarr", "printer");
+  const { part } = page({ id: "devices", html, answers: { [STATUS]: { role: "member", admin: false, hidden: ["radarr", "printer"], devices: [phone] } } });
+  await run("devices.js");
+  assert.deepEqual(off(all), ["radarr", "printer"]);
+  assert.equal(part("views").hidden, true);
+  assert.deepEqual(part("apps").children, []);
+});
+
+test("the apps hidden are remembered for the next opening, before the service answers", async () => {
+  const { all, html } = appsOnPage("jellyfin", "radarr");
+  const saved = {};
+  const storage = { getItem: (k) => saved[k] ?? null, setItem: (k, v) => (saved[k] = v) };
+  page({ id: "devices", html, answers: { [STATUS]: { role: "member", hidden: ["radarr"], devices: [phone] } } });
+  window.localStorage = storage;
+  await run("devices.js");
+  assert.equal(saved["dv-hidden"], '["radarr"]');
+  for (const e of all) e.classList.toggle("role-off", false);
+  page({ id: "devices", html, answers: { [STATUS]: 502 } });
+  window.localStorage = storage;
+  await run("devices.js");
+  assert.deepEqual(off(all), ["radarr"], "the service is down: the last answer holds");
+  saved["dv-hidden"] = "{broken";
+  page({ id: "devices", html, answers: { [STATUS]: 502 } });
+  window.localStorage = storage;
+  await run("devices.js");
+  assert.deepEqual(off(all), ["radarr"], "a broken memory changes nothing");
+});
+
+test("an older service hides nothing; no apps list on the page is skipped", async () => {
+  const { all, html } = appsOnPage("radarr");
+  all[0].classList.add("role-off");
+  const p = page({ id: "devices", html, missing: ["views", "apps"], answers: { [STATUS]: { devices: [phone] } } });
+  await run("devices.js");
+  assert.deepEqual(off(all), []);
+  assert.equal(p.card.hidden, false);
+});
+
+test("an admin hides apps from one member in its row; those hidden from all stay locked", async () => {
+  const { html } = appsOnPage("jellyfin", "radarr", "kirby");
+  const mac = { ...phone, node: "a5d5c7f244", name: "Mac", self: false, admin: true };
+  const kid = { ...phone, node: "7f7f7f7f7f", name: "Tablet", self: false, app: "" };
+  const answer = { role: "admin", admin: true, hidden: [], views: { member: ["radarr"], devices: { "7f7f7f7f7f": ["kirby"] } }, devices: [pi, mac, kid] };
+  const { calls, part, timers } = page({ id: "devices", html, answers: { [STATUS]: answer, "/devices/api/views": {} } });
+  await run("devices.js");
+  const row = () => part("list").children[2];
+  assert.deepEqual(tags(row()), ["1 app hidden"]);
+  assert.ok(!named(part("list").children[0], "Apps"), "not the server");
+  assert.ok(!named(part("list").children[1], "Apps"), "not an admin: it sees everything");
+  await click(named(row(), "Apps"));
+  const [list, done] = buttons(row());
+  const boxes = list.children.map((li) => li.children[0].children[0]);
+  assert.deepEqual(list.children.map((li) => li.children[0].children[1]), ["Jellyfin", "Radarr", "Kirby"]);
+  assert.deepEqual(boxes.map((b) => [b.checked, b.disabled]), [[true, false], [false, true], [false, false]]);
+  boxes[2].checked = true;
+  await boxes[2].fire("change");
+  await settle();
+  const post = calls.find((c) => c.url === "/devices/api/views");
+  assert.deepEqual(JSON.parse(post.options.body), { app: "kirby", node: "7f7f7f7f7f", shown: true });
+  assert.equal(buttons(row())[0].className, "dv-apps", "still open after a change");
+  const looks = calls.length;
+  await timers[0].fn();
+  assert.equal(calls.length, looks, "the 20 s look leaves it open");
+  await click(done);
+  assert.deepEqual(buttons(row()).map((b) => b.textContent), ["Rename", "Apps", "Make admin", "Remove"]);
+});
+
+test("several apps hidden from a member are counted, and a member's card has no Apps button", async () => {
+  const kid = { ...phone, self: false, app: "" };
+  let p = page({ id: "devices", answers: { [STATUS]: { role: "admin", admin: true, views: { member: [], devices: { [kid.node]: ["a", "b"] } }, devices: [kid] } } });
+  await run("devices.js");
+  assert.deepEqual(tags(p.part("list").children[0]), ["2 apps hidden"]);
+  p = page({ id: "devices", answers: { [STATUS]: { role: "admin", admin: true, views: { member: [] }, devices: [kid] } } });
+  await run("devices.js");
+  assert.deepEqual(tags(p.part("list").children[0]), [], "an older service: no single devices");
+  assert.ok(named(p.part("list").children[0], "Apps"));
+  p = page({ id: "devices", answers: { [STATUS]: { role: "member", admin: true, devices: [kid] } } });
+  await run("devices.js");
+  assert.ok(!named(p.part("list").children[0], "Apps"), "no views: no apps to choose");
 });

@@ -328,6 +328,25 @@
     .devices .dv-edit input { flex: 1 1 10em; min-width: 0; padding: 4px 8px; border: 1px solid var(--t-accent-soft); border-radius: 0; color: var(--t-text); background: var(--t-accent-faint); font: inherit; }
     .devices .dv-edit input:focus { outline: none; border-color: var(--t-highlight); }
     .devices .dv-app { margin-top: 12px; }
+    .devices .dv-face { display: block; cursor: pointer; }
+    .devices .dv-face .bot-stats { grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); }
+    .devices .dv-face:focus-visible { outline: 1px solid var(--t-highlight); outline-offset: 4px; }
+    .devices.waiting .dv-wait dd { color: var(--t-highlight); }
+    .devices .dv-foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin-top: 12px; color: var(--t-muted); font: 0.7rem var(--t-font-mono); letter-spacing: 0.12em; text-transform: uppercase; }
+    .devices .dv-more { color: var(--t-accent); white-space: nowrap; }
+    .devices .dv-face:hover .dv-more, .devices .dv-face:focus-visible .dv-more { color: var(--t-highlight); }
+    .devices .dv-details { margin-top: 12px; padding-top: 4px; border-top: 1px solid var(--t-line); }
+    .devices .dv-views { margin-top: 14px; }
+    .devices .dv-views > span { color: var(--t-muted); font: 0.68rem var(--t-font-mono); letter-spacing: 0.18em; text-transform: uppercase; }
+    .devices .dv-apps { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+    .devices .dv-apps label { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--t-accent-soft); color: var(--t-text); font: 0.75rem var(--t-font-mono); cursor: pointer; }
+    .devices .dv-apps input { margin: 0; accent-color: var(--t-accent); }
+    .devices .dv-apps label:has(input:not(:checked)) { color: var(--t-muted); border-style: dashed; }
+    .devices .dv-apps label:has(input:disabled) { opacity: 0.45; cursor: not-allowed; }
+    .devices .dv-acts .dv-apps { flex-basis: 100%; justify-content: flex-start; margin: 0 0 4px; }
+    .devices .dv-apps li { display: block; }
+    /* an app an admin hid from this device's role (devices.js) */
+    .role-off { display: none !important; }
     @container (max-width: 620px) {
       .devices .ss-list li.dv-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who seen" "addr addr" "acts acts"; gap: 4px 10px; padding: 12px 0; }
       .devices .dv-who { grid-area: who; }
@@ -337,6 +356,7 @@
       .devices .dv-acts > span { flex-basis: 100%; text-align: left; }
       .devices .dv-acts button { flex: 1 1 0; min-height: 40px; padding-inline: 6px; letter-spacing: 0.06em; white-space: nowrap; }
       .devices .dv-edit { flex-wrap: wrap; }
+      .devices .dv-apps label { min-height: 40px; }
       .devices .dv-edit input { flex-basis: 100%; min-height: 40px; font-size: 16px; } /* 16px: iOS zooms in on smaller fields */
     }
     /* ---------- the field notes at the bottom: written as you watch ---------- */
@@ -463,38 +483,38 @@
         <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17" stroke-width="1"/><circle cx="20" cy="20" r="12.5" stroke-width=".8" stroke-dasharray="1.5 3"/><g class="rune-ring" stroke-width=".9"></g><path d="M20 3v3M20 34v3M3 20h3M34 20h3" stroke-width="1"/></svg>
         <input type="search" name="q" required autocomplete="off" placeholder="Accio… a film or a series" aria-label="Search a film or a series">
       </span>
-      <button name="in" value="jellyfin" title="Search in Jellyfin">Watch</button>
-      <button name="in" value="radarr" title="Add a film with Radarr">+ Film</button>
-      <button name="in" value="sonarr" title="Add a series with Sonarr">+ Series</button>
+      <button name="in" value="jellyfin" data-app="jellyfin" title="Search in Jellyfin">Watch</button>
+      <button name="in" value="radarr" data-app="radarr" title="Add a film with Radarr">+ Film</button>
+      <button name="in" value="sonarr" data-app="sonarr" title="Add a series with Sonarr">+ Series</button>
     </form>
       <div class="media">
-        <a class="app app-main t-panel t-main" href="http://{{$host}}:8096" target="_blank" rel="noopener" data-creature="phoenix" data-reveal>
+        <a data-app="jellyfin" class="app app-main t-panel t-main" href="http://{{$host}}:8096" target="_blank" rel="noopener" data-creature="phoenix" data-reveal>
           <span class="realm-kicker"><i>&#10022;</i>Under the Phoenix</span>
           <b class="app-name">Jellyfin</b>
           <span class="realm-role">Watch films &amp; series · <em>:8096</em></span>
           <span class="realm-go">Watch →</span>
         </a>
-        <a class="app t-panel" href="http://{{$host}}:7878" target="_blank" rel="noopener" data-creature="phoenix">
+        <a data-app="radarr" class="app t-panel" href="http://{{$host}}:7878" target="_blank" rel="noopener" data-creature="phoenix">
           <span class="realm-kicker"><i>I</i>Films</span>
           <b class="app-name">Radarr</b>
           <em>:7878</em>
         </a>
-        <a class="app t-panel" href="http://{{$host}}:8989" target="_blank" rel="noopener" data-creature="phoenix">
+        <a data-app="sonarr" class="app t-panel" href="http://{{$host}}:8989" target="_blank" rel="noopener" data-creature="phoenix">
           <span class="realm-kicker"><i>II</i>Series</span>
           <b class="app-name">Sonarr</b>
           <em>:8989</em>
         </a>
-        <a class="app t-panel" href="http://{{$host}}:9091" target="_blank" rel="noopener" data-creature="phoenix">
+        <a data-app="transmission" class="app t-panel" href="http://{{$host}}:9091" target="_blank" rel="noopener" data-creature="phoenix">
           <span class="realm-kicker"><i>III</i>Downloads</span>
           <b class="app-name">Transmission</b>
           <em>:9091</em>
         </a>
-        <a class="app t-panel" href="http://{{$host}}:9696" target="_blank" rel="noopener" data-creature="phoenix">
+        <a data-app="prowlarr" class="app t-panel" href="http://{{$host}}:9696" target="_blank" rel="noopener" data-creature="phoenix">
           <span class="realm-kicker"><i>IV</i>Indexers</span>
           <b class="app-name">Prowlarr</b>
           <em>:9696</em>
         </a>
-        <div class="note t-panel storage" id="storage" role="group" hidden aria-label="Storage used">
+        <div class="note t-panel storage" id="storage" data-app="storage" role="group" hidden aria-label="Storage used">
           <div class="nh">
             <b>The case</b><small>Undetectable Extension Charm · disk space</small>
           </div>
@@ -502,21 +522,32 @@
           <span class="st-bar t-bar"><i data-st="fill"></i></span>
           <span class="st-scale" aria-hidden="true"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></span>
         </div>
-        <div class="note t-panel quiet" id="quiet" role="group" hidden aria-label="Turtle mode: Transmission slows down while someone uses the network">
+        <div class="note t-panel quiet" id="quiet" data-app="quiet" role="group" hidden aria-label="Turtle mode: Transmission slows down while someone uses the network">
           <div class="nh">
             <b>The niffler's pace</b><small>Transmission · turtle mode</small>
           </div>
           <div class="errol-row"><span data-qt="state">–</span><span class="errol-looks" role="group" aria-label="Turtle mode"><button type="button" data-qt-mode="auto">Auto</button><button type="button" data-qt-mode="on">On</button><button type="button" data-qt-mode="off">Off</button></span></div>
           <span class="quiet-why" data-qt="why"></span>
         </div>
-        <div class="note t-panel devices" id="devices" role="group" hidden aria-label="Devices of the ZeroTier network: let in the ones waiting, rename, remove">
+        <div class="note t-panel devices" id="devices" role="group" hidden aria-label="Devices of the ZeroTier network: let in the ones waiting, rename, remove, choose the apps members see">
           <div class="nh">
             <b>The Marauder's Map</b><small>Devices · <span data-dv="state"></span></small>
           </div>
-          <ul class="ss-list" data-dv="list"></ul>
-          <span class="errol-looks dv-app" data-dv="app" hidden><button type="button">App settings</button></span>
+          <div class="dv-face" data-dv="open" role="button" tabindex="0" aria-expanded="false" aria-label="Devices: open the list">
+            <dl class="bot-stats t-stats">
+              <div><dt>Devices</dt><dd data-dv="count">–</dd></div>
+              <div><dt>Online</dt><dd data-dv="online">–</dd></div>
+              <div class="dv-wait"><dt>Waiting</dt><dd data-dv="waiting">–</dd></div>
+            </dl>
+            <span class="dv-foot"><span data-dv="me"></span><span class="dv-more" data-dv="more">Details →</span></span>
+          </div>
+          <div class="dv-details" data-dv="details" hidden>
+            <ul class="ss-list" data-dv="list"></ul>
+            <div class="dv-views" data-dv="views" hidden><span>Shown to members</span><ul class="dv-apps" data-dv="apps"></ul></div>
+            <span class="errol-looks dv-app" data-dv="app" hidden><button type="button">App settings</button></span>
+          </div>
         </div>
-        <a class="note t-panel kpiece" id="kpiece" href="https://www.kpiece.fr/" target="_blank" rel="noopener" hidden aria-label="One Piece, read the latest scan on KPIECE">
+        <a class="note t-panel kpiece" id="kpiece" data-app="kpiece" href="https://www.kpiece.fr/" target="_blank" rel="noopener" hidden aria-label="One Piece, read the latest scan on KPIECE">
           <div class="nh">
             <b>Owl post</b><small>One Piece · <span data-kp="arc"></span></small>
           </div>
@@ -527,7 +558,7 @@
           </dl>
           <span class="nfoot"><span data-kp="date"></span><span data-kp="pages"></span><span class="nmore">Read on KPIECE →</span></span>
         </a>
-        <a class="note t-panel ohara" id="ohara" href="http://{{$host}}:8585" target="_blank" rel="noopener" hidden aria-label="Ohara, open the manga library">
+        <a class="note t-panel ohara" id="ohara" data-app="ohara" href="http://{{$host}}:8585" target="_blank" rel="noopener" hidden aria-label="Ohara, open the manga library">
           <div class="nh">
             <b>Flourish and Blotts</b><small>Ohara · <span data-oh="state"></span></small>
           </div>
@@ -539,7 +570,7 @@
           <ul class="ss-list" data-oh="list"></ul>
           <span class="nfoot"><span>Manga library</span><span class="nmore">Read :8585 →</span></span>
         </a>
-        <a class="note t-panel kirby" id="kirby" href="http://{{$host}}:8587" target="_blank" rel="noopener" hidden aria-label="Kirby, open the video games library">
+        <a class="note t-panel kirby" id="kirby" data-app="kirby" href="http://{{$host}}:8587" target="_blank" rel="noopener" hidden aria-label="Kirby, open the video games library">
           <div class="nh">
             <b>Exploding Snap</b><small>Kirby · <span data-kb="state"></span></small>
           </div>
@@ -551,7 +582,7 @@
           <ul class="ss-list" data-kb="list"></ul>
           <span class="nfoot"><span>Video games</span><span class="nmore">Play :8587 →</span></span>
         </a>
-        <a class="note t-panel dressrosa" id="dressrosa" href="http://{{$host}}:8686" target="_blank" rel="noopener" hidden aria-label="Dressrosa, open the wardrobes">
+        <a class="note t-panel dressrosa" id="dressrosa" data-app="dressrosa" href="http://{{$host}}:8686" target="_blank" rel="noopener" hidden aria-label="Dressrosa, open the wardrobes">
           <div class="nh">
             <b>Madam Malkin's</b><small>Dressrosa · <span data-dr="state"></span></small>
           </div>
@@ -562,7 +593,7 @@
           <ul class="ss-list" data-dr="list"></ul>
           <span class="nfoot"><span>Wardrobes</span><span class="nmore">Dress :8686 →</span></span>
         </a>
-        <a class="note t-panel portkey" id="portkey" href="http://{{$host}}:8589" target="_blank" rel="noopener" hidden aria-label="Portkey, send a link to a film, a series, a game or an app">
+        <a class="note t-panel portkey" id="portkey" data-app="portkey" href="http://{{$host}}:8589" target="_blank" rel="noopener" hidden aria-label="Portkey, send a link to a film, a series, a game or an app">
           <div class="nh">
             <b>The old boot</b><small>Portkey · <span data-pk="state"></span></small>
           </div>
@@ -574,7 +605,7 @@
           <ul class="ss-list" data-pk="list"></ul>
           <span class="nfoot"><span>Links</span><span class="nmore">Send :8589 →</span></span>
         </a>
-        <a class="note t-panel logpose" id="logpose" href="http://{{$host}}:8590" target="_blank" rel="noopener" hidden aria-label="Log Pose, open the card collection">
+        <a class="note t-panel logpose" id="logpose" data-app="logpose" href="http://{{$host}}:8590" target="_blank" rel="noopener" hidden aria-label="Log Pose, open the card collection">
           <div class="nh">
             <b>Gringotts</b><small>Log Pose · <span data-lp="state"></span></small>
           </div>
@@ -586,7 +617,7 @@
           <ul class="ss-list" data-lp="list"></ul>
           <span class="nfoot"><span>One Piece cards</span><span class="nmore">Open :8590 →</span></span>
         </a>
-        <a class="note t-panel printer" id="printer" href="/printer.html" data-accent="#e5c172" hidden aria-label="Anycubic printer, open the full view">
+        <a class="note t-panel printer" id="printer" data-app="printer" href="/printer.html" data-accent="#e5c172" hidden aria-label="Anycubic printer, open the full view">
           <div class="nh">
             <b>The Philosopher's vat</b><small><span data-pr="name">Anycubic</span> · <span data-pr="state"></span></small>
           </div>
@@ -610,7 +641,7 @@
       <div class="world">
         <span class="realm-kicker">The Niffler's den</span>
         <b class="world-name">Draupnir</b>
-        <a data-creature="niffler" class="note t-panel wide" id="trading-bot" href="http://{{$host}}:8080" target="_blank" rel="noopener" hidden aria-label="Trading bot, open its dashboard">
+        <a data-creature="niffler" class="note t-panel wide" id="trading-bot" data-app="trading-bot" href="http://{{$host}}:8080" target="_blank" rel="noopener" hidden aria-label="Trading bot, open its dashboard">
           <div class="nh">
             <b>The hoard</b><small>Trading bot · <span data-tb="mode">PAPER</span> <span data-tb="state">Running</span></small>
           </div>
@@ -631,7 +662,7 @@
       <div class="world">
         <span class="realm-kicker">The Bowtruckle's tree</span>
         <b class="world-name">Mandrake</b>
-        <a data-creature="bowtruckle" class="note t-panel mandrake" id="mandrake" href="http://{{$host}}:8081" target="_blank" rel="noopener" hidden aria-label="Mandrake, open its dashboard">
+        <a data-creature="bowtruckle" class="note t-panel mandrake" id="mandrake" data-app="mandrake" href="http://{{$host}}:8081" target="_blank" rel="noopener" hidden aria-label="Mandrake, open its dashboard">
           <div class="nh">
             <b><img class="app-logo" src="http://{{$host}}:8081/mandrake.svg" alt="" width="28" height="28">The mandrakes</b><small> <span data-ss="state"></span></small>
           </div>
@@ -645,7 +676,7 @@
       <div class="world">
         <span class="realm-kicker">The Hippogriff's forest</span>
         <b class="world-name">Bifrost</b>
-        <div data-creature="hippogriff" class="note t-panel bifrost" id="bifrost" hidden>
+        <div data-creature="hippogriff" class="note t-panel bifrost" id="bifrost" data-app="bifrost" hidden>
           <a class="bf-open" href="http://{{$host}}:8582" target="_blank" rel="noopener" aria-label="Bifrost, open its dashboard"></a>
           <div class="nh">
             <b>The house</b><small> <span data-bf="state"></span></small>
@@ -660,14 +691,14 @@
       <div class="world">
         <span class="realm-kicker">Newt's shed</span>
         <b class="world-name">Errol</b>
-        <div data-creature="owl" class="note t-panel errol" id="errol" role="group" hidden aria-label="The screens: Errol in the living room, Pensieve on the projector">
+        <div data-creature="owl" class="note t-panel errol" id="errol" data-app="errol" role="group" hidden aria-label="The screens: Errol in the living room, Pensieve on the projector">
           <div class="nh">
             <b>The living-room screen</b><small>what it shows now</small>
           </div>
           <div class="errol-row"><span data-errol="now">–</span><span class="errol-looks"><button type="button" data-errol-look="friday">Friday</button><button type="button" data-errol-look="cyberpunk">Cyberpunk</button><button type="button" data-errol-look="hogwarts">Hogwarts</button></span></div>
           <label class="errol-follow"><input type="checkbox" data-errol="follow"> The screens follow this page's look</label>
         </div>
-        <a class="note t-panel cerebro" id="cerebro" href="#" target="_blank" rel="noopener" hidden aria-label="Cerebro, open the Claude Code sessions of the Mac">
+        <a class="note t-panel cerebro" id="cerebro" data-app="cerebro" href="#" target="_blank" rel="noopener" hidden aria-label="Cerebro, open the Claude Code sessions of the Mac">
           <div class="nh">
             <b>Cerebro</b><small>the Mac's Claude Code sessions · <span data-cb="state"></span></small>
           </div>
@@ -726,7 +757,7 @@
       const out = document.getElementById("notes-text");
       const caret = box.querySelector(".caret");
       const text = (sel) => document.querySelector(sel)?.textContent.trim();
-      const shown = (id) => !document.getElementById(id)?.hidden;
+      const shown = (id) => { const e = document.getElementById(id); return !!e && !e.hidden && !e.classList.contains("role-off"); };
       const lines = () => {
         const h = new Date().getHours();
         const l = [h < 5 ? "Night feeding done. The Mooncalves are dancing; nobody else is up." : `Good ${h < 12 ? "morning" : h < 18 ? "afternoon" : "evening"}. Everyone is fed, and the owl is ready with a film.`,

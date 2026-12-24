@@ -606,6 +606,25 @@
     .devices .dv-edit input { flex: 1 1 10em; min-width: 0; padding: 4px 8px; border: 1px solid var(--t-accent-soft); border-radius: 0; color: var(--t-text); background: var(--t-accent-faint); font: inherit; }
     .devices .dv-edit input:focus { outline: none; border-color: var(--t-highlight); }
     .devices .dv-app { margin-top: 12px; }
+    .devices .dv-face { display: block; cursor: pointer; }
+    .devices .dv-face .bot-stats { grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); }
+    .devices .dv-face:focus-visible { outline: 1px solid var(--t-highlight); outline-offset: 4px; }
+    .devices.waiting .dv-wait dd { color: var(--t-highlight); }
+    .devices .dv-foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin-top: 12px; color: var(--t-muted); font: 0.7rem var(--t-font-mono); letter-spacing: 0.12em; text-transform: uppercase; }
+    .devices .dv-more { color: var(--t-accent); white-space: nowrap; }
+    .devices .dv-face:hover .dv-more, .devices .dv-face:focus-visible .dv-more { color: var(--t-highlight); }
+    .devices .dv-details { margin-top: 12px; padding-top: 4px; border-top: 1px solid var(--t-line); }
+    .devices .dv-views { margin-top: 14px; }
+    .devices .dv-views > span { color: var(--t-muted); font: 0.68rem var(--t-font-mono); letter-spacing: 0.18em; text-transform: uppercase; }
+    .devices .dv-apps { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+    .devices .dv-apps label { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--t-accent-soft); color: var(--t-text); font: 0.75rem var(--t-font-mono); cursor: pointer; }
+    .devices .dv-apps input { margin: 0; accent-color: var(--t-accent); }
+    .devices .dv-apps label:has(input:not(:checked)) { color: var(--t-muted); border-style: dashed; }
+    .devices .dv-apps label:has(input:disabled) { opacity: 0.45; cursor: not-allowed; }
+    .devices .dv-acts .dv-apps { flex-basis: 100%; justify-content: flex-start; margin: 0 0 4px; }
+    .devices .dv-apps li { display: block; }
+    /* an app an admin hid from this device's role (devices.js) */
+    .role-off { display: none !important; }
     @container (max-width: 620px) {
       .devices .ss-list li.dv-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who seen" "addr addr" "acts acts"; gap: 4px 10px; padding: 12px 0; }
       .devices .dv-who { grid-area: who; }
@@ -615,6 +634,7 @@
       .devices .dv-acts > span { flex-basis: 100%; text-align: left; }
       .devices .dv-acts button { flex: 1 1 0; min-height: 40px; padding-inline: 6px; letter-spacing: 0.06em; white-space: nowrap; }
       .devices .dv-edit { flex-wrap: wrap; }
+      .devices .dv-apps label { min-height: 40px; }
       .devices .dv-edit input { flex-basis: 100%; min-height: 40px; font-size: 16px; } /* 16px: iOS zooms in on smaller fields */
     }
 
@@ -798,12 +818,12 @@
     <form class="search" action="/search" role="search" target="_blank">
       <input type="search" name="q" required autocomplete="off"
              placeholder="Search a movie or a TV show" aria-label="Search a movie or a TV show">
-      <button name="in" value="jellyfin" title="Search in Jellyfin">▶ Watch</button>
-      <button name="in" value="radarr" title="Add a movie with Radarr">+ Movie</button>
-      <button name="in" value="sonarr" title="Add a TV show with Sonarr">+ TV show</button>
+      <button name="in" value="jellyfin" data-app="jellyfin" title="Search in Jellyfin">▶ Watch</button>
+      <button name="in" value="radarr" data-app="radarr" title="Add a movie with Radarr">+ Movie</button>
+      <button name="in" value="sonarr" data-app="sonarr" title="Add a TV show with Sonarr">+ TV show</button>
     </form>
 
-    <a class="reactor" href="http://{{$host}}:8096" target="_blank" rel="noopener" aria-label="Jellyfin: watch movies and TV shows">
+    <a data-app="jellyfin" class="reactor" href="http://{{$host}}:8096" target="_blank" rel="noopener" aria-label="Jellyfin: watch movies and TV shows">
       <svg class="ring engraving" viewBox="0 0 100 100" aria-hidden="true">
         <defs><path id="casing" d="M50 50 m-46 0 a46 46 0 1 1 92 0 a46 46 0 1 1 -92 0" /></defs>
         <text><textPath href="#casing">STARK INDUSTRIES · ARC REACTOR · MARK VI · OUTPUT 3 GJ/S · STARK INDUSTRIES · ARC REACTOR · MARK VI ·</textPath></text>
@@ -817,28 +837,28 @@
       </span>
     </a>
 
-    <a class="panel p1" href="http://{{$host}}:7878" target="_blank" rel="noopener">
+    <a data-app="radarr" class="panel p1" href="http://{{$host}}:7878" target="_blank" rel="noopener">
       <span class="link" aria-hidden="true"></span>
       <span class="tag"><i>01</i> // Movies</span>
       <span class="name">Radarr</span>
       <span class="port">:7878</span>
       <span class="lock" aria-hidden="true">Locked</span>
     </a>
-    <a class="panel p2" href="http://{{$host}}:8989" target="_blank" rel="noopener">
+    <a data-app="sonarr" class="panel p2" href="http://{{$host}}:8989" target="_blank" rel="noopener">
       <span class="link" aria-hidden="true"></span>
       <span class="tag"><i>02</i> // TV shows</span>
       <span class="name">Sonarr</span>
       <span class="port">:8989</span>
       <span class="lock" aria-hidden="true">Locked</span>
     </a>
-    <a class="panel p3" href="http://{{$host}}:9091" target="_blank" rel="noopener">
+    <a data-app="transmission" class="panel p3" href="http://{{$host}}:9091" target="_blank" rel="noopener">
       <span class="link" aria-hidden="true"></span>
       <span class="tag"><i>03</i> // Downloads</span>
       <span class="name">Transmission</span>
       <span class="port">:9091</span>
       <span class="lock" aria-hidden="true">Locked</span>
     </a>
-    <a class="panel p4" href="http://{{$host}}:9696" target="_blank" rel="noopener">
+    <a data-app="prowlarr" class="panel p4" href="http://{{$host}}:9696" target="_blank" rel="noopener">
       <span class="link" aria-hidden="true"></span>
       <span class="tag"><i>04</i> // Indexers</span>
       <span class="name">Prowlarr</span>
@@ -846,26 +866,37 @@
       <span class="lock" aria-hidden="true">Locked</span>
     </a>
 
-    <div class="panel bot storage" id="storage" role="group" hidden aria-label="Storage used">
+    <div class="panel bot storage" id="storage" data-app="storage" role="group" hidden aria-label="Storage used">
       <span class="tag"><i>00</i> // Storage</span>
       <div class="st-row"><span data-st="used"></span><span><span data-st="free"></span> · <span data-st="pct"></span></span></div>
       <span class="st-bar"><i data-st="fill"></i></span>
       <span class="st-scale" aria-hidden="true"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></span>
     </div>
-    <div class="panel bot quiet" id="quiet" role="group" hidden aria-label="Turtle mode: Transmission slows down while someone uses the network">
+    <div class="panel bot quiet" id="quiet" data-app="quiet" role="group" hidden aria-label="Turtle mode: Transmission slows down while someone uses the network">
       <span class="tag"><i>12</i> // Turtle <span>downloads</span></span>
       <div class="errol-row"><span data-qt="state">–</span><span class="errol-looks" role="group" aria-label="Turtle mode"><button type="button" data-qt-mode="auto">Auto</button><button type="button" data-qt-mode="on">On</button><button type="button" data-qt-mode="off">Off</button></span></div>
       <span class="quiet-why" data-qt="why"></span>
     </div>
 
-    <div class="panel bot devices" id="devices" role="group" hidden aria-label="Devices of the ZeroTier network: let in the ones waiting, rename, remove">
+    <div class="panel bot devices" id="devices" role="group" hidden aria-label="Devices of the ZeroTier network: let in the ones waiting, rename, remove, choose the apps members see">
       <span class="tag"><i>17</i> // Devices <span data-dv="state"></span></span>
-      <ul class="ss-list" data-dv="list"></ul>
-      <span class="errol-looks dv-app" data-dv="app" hidden><button type="button">App settings</button></span>
+      <div class="dv-face" data-dv="open" role="button" tabindex="0" aria-expanded="false" aria-label="Devices: open the list">
+        <dl class="bot-stats">
+          <div><dt>Devices</dt><dd data-dv="count">–</dd></div>
+          <div><dt>Online</dt><dd data-dv="online">–</dd></div>
+          <div class="dv-wait"><dt>Waiting</dt><dd data-dv="waiting">–</dd></div>
+        </dl>
+        <span class="dv-foot"><span data-dv="me"></span><span class="dv-more" data-dv="more">Details →</span></span>
+      </div>
+      <div class="dv-details" data-dv="details" hidden>
+        <ul class="ss-list" data-dv="list"></ul>
+        <div class="dv-views" data-dv="views" hidden><span>Shown to members</span><ul class="dv-apps" data-dv="apps"></ul></div>
+        <span class="errol-looks dv-app" data-dv="app" hidden><button type="button">App settings</button></span>
+      </div>
     </div>
 
 
-    <a class="panel bot" id="trading-bot" href="http://{{$host}}:8080" target="_blank" rel="noopener" hidden aria-label="Trading bot, open its dashboard">
+    <a class="panel bot" id="trading-bot" data-app="trading-bot" href="http://{{$host}}:8080" target="_blank" rel="noopener" hidden aria-label="Trading bot, open its dashboard">
       <span class="tag"><i>05</i> // Trading bot <em data-tb="mode">PAPER</em> <span data-tb="state">Running</span></span>
       <dl class="bot-stats">
         <div><dt>Equity</dt><dd data-tb="equity">–</dd></div>
@@ -878,13 +909,13 @@
       <span class="tag bot-foot"><span data-tb="strategy"></span><span data-tb="updated"></span><span class="bot-more">Dashboard :8080 →</span></span>
     </a>
 
-    <a class="panel bot mandrake" id="mandrake" href="http://{{$host}}:8081" target="_blank" rel="noopener" hidden aria-label="Mandrake, open its dashboard">
+    <a class="panel bot mandrake" id="mandrake" data-app="mandrake" href="http://{{$host}}:8081" target="_blank" rel="noopener" hidden aria-label="Mandrake, open its dashboard">
       <span class="tag"><i>06</i> <span class="app-name">// <img class="app-logo" src="http://{{$host}}:8081/mandrake.svg" alt="" width="22" height="22">Mandrake</span> <span data-ss="state"></span></span>
       <ul class="ss-list" data-ss="list"></ul>
       <span class="tag bot-foot"><span data-ss="updated"></span><span class="bot-more">Dashboard :8081 →</span></span>
     </a>
 
-    <a class="panel bot kpiece" id="kpiece" href="https://www.kpiece.fr/" target="_blank" rel="noopener" hidden aria-label="One Piece, read the latest scan on KPIECE">
+    <a class="panel bot kpiece" id="kpiece" data-app="kpiece" href="https://www.kpiece.fr/" target="_blank" rel="noopener" hidden aria-label="One Piece, read the latest scan on KPIECE">
       <span class="tag"><i>07</i> // One Piece <span data-kp="arc"></span></span>
       <dl class="bot-stats">
         <div><dt>Latest scan</dt><dd><span data-kp="scan">–</span> <small data-kp="name"></small></dd></div>
@@ -894,7 +925,7 @@
       <span class="tag bot-foot"><span data-kp="date"></span><span data-kp="pages"></span><span class="bot-more">Read on KPIECE →</span></span>
     </a>
 
-    <a class="panel bot ohara" id="ohara" href="http://{{$host}}:8585" target="_blank" rel="noopener" hidden aria-label="Ohara, open the manga library">
+    <a class="panel bot ohara" id="ohara" data-app="ohara" href="http://{{$host}}:8585" target="_blank" rel="noopener" hidden aria-label="Ohara, open the manga library">
       <span class="tag"><i>12</i> <span class="app-name">// <img class="app-logo" src="http://{{$host}}:8585/ohara.svg" alt="" width="22" height="22">Ohara</span> <span data-oh="state"></span></span>
       <dl class="bot-stats">
         <div><dt>Volumes</dt><dd data-oh="volumes">–</dd></div>
@@ -905,7 +936,7 @@
       <span class="tag bot-foot"><span>Manga library</span><span class="bot-more">Read :8585 →</span></span>
     </a>
 
-    <a class="panel bot kirby" id="kirby" href="http://{{$host}}:8587" target="_blank" rel="noopener" hidden aria-label="Kirby, open the video games library">
+    <a class="panel bot kirby" id="kirby" data-app="kirby" href="http://{{$host}}:8587" target="_blank" rel="noopener" hidden aria-label="Kirby, open the video games library">
       <span class="tag"><i>13</i> <span class="app-name">// <img class="app-logo" src="http://{{$host}}:8587/kirby.svg" alt="" width="22" height="22">Kirby</span> <span data-kb="state"></span></span>
       <dl class="bot-stats">
         <div><dt>Games</dt><dd data-kb="games">–</dd></div>
@@ -916,7 +947,7 @@
       <span class="tag bot-foot"><span>Video games</span><span class="bot-more">Play :8587 →</span></span>
     </a>
 
-    <a class="panel bot dressrosa" id="dressrosa" href="http://{{$host}}:8686" target="_blank" rel="noopener" hidden aria-label="Dressrosa, open the wardrobes">
+    <a class="panel bot dressrosa" id="dressrosa" data-app="dressrosa" href="http://{{$host}}:8686" target="_blank" rel="noopener" hidden aria-label="Dressrosa, open the wardrobes">
       <span class="tag"><i>14</i> <span class="app-name">// <img class="app-logo" src="http://{{$host}}:8686/web/dressrosa.svg" alt="" width="22" height="22">Dressrosa</span> <span data-dr="state"></span></span>
       <dl class="bot-stats">
         <div><dt>Wardrobes</dt><dd data-dr="shops">–</dd></div>
@@ -926,7 +957,7 @@
       <span class="tag bot-foot"><span>Wardrobes</span><span class="bot-more">Dress :8686 →</span></span>
     </a>
 
-    <a class="panel bot portkey" id="portkey" href="http://{{$host}}:8589" target="_blank" rel="noopener" hidden aria-label="Portkey, send a link to a film, a series, a game or an app">
+    <a class="panel bot portkey" id="portkey" data-app="portkey" href="http://{{$host}}:8589" target="_blank" rel="noopener" hidden aria-label="Portkey, send a link to a film, a series, a game or an app">
       <span class="tag"><i>15</i> <span class="app-name">// <img class="app-logo" src="http://{{$host}}:8589/static/portkey.svg" alt="" width="22" height="22">Portkey</span> <span data-pk="state"></span></span>
       <dl class="bot-stats">
         <div><dt>Links</dt><dd data-pk="links">–</dd></div>
@@ -937,7 +968,7 @@
       <span class="tag bot-foot"><span>Links</span><span class="bot-more">Send :8589 →</span></span>
     </a>
 
-    <a class="panel bot logpose" id="logpose" href="http://{{$host}}:8590" target="_blank" rel="noopener" hidden aria-label="Log Pose, open the card collection">
+    <a class="panel bot logpose" id="logpose" data-app="logpose" href="http://{{$host}}:8590" target="_blank" rel="noopener" hidden aria-label="Log Pose, open the card collection">
       <span class="tag"><i>16</i> <span class="app-name">// <img class="app-logo" src="http://{{$host}}:8590/logo.svg" alt="" width="22" height="22">Log Pose</span> <span data-lp="state"></span></span>
       <dl class="bot-stats">
         <div><dt>Cards</dt><dd data-lp="cards">–</dd></div>
@@ -948,23 +979,23 @@
       <span class="tag bot-foot"><span>One Piece cards</span><span class="bot-more">Open :8590 →</span></span>
     </a>
 
-    <div class="panel bot bifrost" id="bifrost" hidden>
+    <div class="panel bot bifrost" id="bifrost" data-app="bifrost" hidden>
       <a class="bf-open" href="http://{{$host}}:8582" target="_blank" rel="noopener" aria-label="Bifrost, open its dashboard"></a>
       <span class="tag"><i>08</i> // Bifrost <span data-bf="state"></span></span>
       <ul class="bot-list" data-bf="list"></ul>
       <span class="tag bot-foot"><span data-bf="last"></span><span class="bot-more">Dashboard :8582 →</span><a class="bot-more bf-hb" href="http://{{$host}}:8581" target="_blank" rel="noopener">Homebridge :8581 →</a></span>
     </div>
-    <div class="panel bot errol" id="errol" role="group" hidden aria-label="The screens: Errol in the living room, Pensieve on the projector">
+    <div class="panel bot errol" id="errol" data-app="errol" role="group" hidden aria-label="The screens: Errol in the living room, Pensieve on the projector">
       <span class="tag"><i>09</i> // Errol <span>living-room screen</span></span>
       <div class="errol-row"><span data-errol="now">–</span><span class="errol-looks"><button type="button" data-errol-look="friday">Friday</button><button type="button" data-errol-look="cyberpunk">Cyberpunk</button><button type="button" data-errol-look="hogwarts">Hogwarts</button></span></div>
       <label class="errol-follow"><input type="checkbox" data-errol="follow"> The screens follow this page's look</label>
     </div>
-    <a class="panel bot cerebro" id="cerebro" href="#" target="_blank" rel="noopener" hidden aria-label="Cerebro, open the Claude Code sessions of the Mac">
+    <a class="panel bot cerebro" id="cerebro" data-app="cerebro" href="#" target="_blank" rel="noopener" hidden aria-label="Cerebro, open the Claude Code sessions of the Mac">
       <span class="tag"><i>10</i> // Cerebro <span data-cb="state"></span></span>
       <div class="cb-cards" data-cb="list"></div>
       <span class="tag bot-foot"><span data-cb="counts"></span><span class="bot-more">X-Mansion :4243 →</span></span>
     </a>
-    <a class="panel bot printer" id="printer" href="/printer.html" data-accent="#6fe3ff" hidden aria-label="Anycubic printer, open the full view">
+    <a class="panel bot printer" id="printer" data-app="printer" href="/printer.html" data-accent="#6fe3ff" hidden aria-label="Anycubic printer, open the full view">
       <span class="tag"><i>11</i> // <span data-pr="name">Anycubic</span> <span data-pr="state"></span></span>
       <div class="pr-row">
         <canvas class="pr-view" data-pr="view" hidden aria-label="The printer in 3D: drag to turn it"></canvas>
@@ -999,7 +1030,7 @@
       const box = document.getElementById("jarvis");
       const out = document.getElementById("jarvis-line");
       const text = (sel) => document.querySelector(sel)?.textContent.trim();
-      const shown = (id) => !document.getElementById(id)?.hidden;
+      const shown = (id) => { const e = document.getElementById(id); return !!e && !e.hidden && !e.classList.contains("role-off"); };
       const lines = () => {
         const h = new Date().getHours();
         const part = h < 5 ? "Working late again" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";

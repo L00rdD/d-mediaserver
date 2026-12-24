@@ -763,6 +763,25 @@
     .devices .dv-edit input { flex: 1 1 10em; min-width: 0; padding: 4px 8px; border: 1px solid var(--t-accent-soft); border-radius: 0; color: var(--t-text); background: var(--t-accent-faint); font: inherit; }
     .devices .dv-edit input:focus { outline: none; border-color: var(--t-highlight); }
     .devices .dv-app { margin-top: 12px; }
+    .devices .dv-face { display: block; cursor: pointer; }
+    .devices .dv-face .bot-stats { grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); }
+    .devices .dv-face:focus-visible { outline: 1px solid var(--t-highlight); outline-offset: 4px; }
+    .devices.waiting .dv-wait dd { color: var(--t-highlight); }
+    .devices .dv-foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin-top: 12px; color: var(--t-muted); font: 0.7rem var(--t-font-mono); letter-spacing: 0.12em; text-transform: uppercase; }
+    .devices .dv-more { color: var(--t-accent); white-space: nowrap; }
+    .devices .dv-face:hover .dv-more, .devices .dv-face:focus-visible .dv-more { color: var(--t-highlight); }
+    .devices .dv-details { margin-top: 12px; padding-top: 4px; border-top: 1px solid var(--t-line); }
+    .devices .dv-views { margin-top: 14px; }
+    .devices .dv-views > span { color: var(--t-muted); font: 0.68rem var(--t-font-mono); letter-spacing: 0.18em; text-transform: uppercase; }
+    .devices .dv-apps { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+    .devices .dv-apps label { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--t-accent-soft); color: var(--t-text); font: 0.75rem var(--t-font-mono); cursor: pointer; }
+    .devices .dv-apps input { margin: 0; accent-color: var(--t-accent); }
+    .devices .dv-apps label:has(input:not(:checked)) { color: var(--t-muted); border-style: dashed; }
+    .devices .dv-apps label:has(input:disabled) { opacity: 0.45; cursor: not-allowed; }
+    .devices .dv-acts .dv-apps { flex-basis: 100%; justify-content: flex-start; margin: 0 0 4px; }
+    .devices .dv-apps li { display: block; }
+    /* an app an admin hid from this device's role (devices.js) */
+    .role-off { display: none !important; }
     @container (max-width: 620px) {
       .devices .ss-list li.dv-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who seen" "addr addr" "acts acts"; gap: 4px 10px; padding: 12px 0; }
       .devices .dv-who { grid-area: who; }
@@ -772,6 +791,7 @@
       .devices .dv-acts > span { flex-basis: 100%; text-align: left; }
       .devices .dv-acts button { flex: 1 1 0; min-height: 40px; padding-inline: 6px; letter-spacing: 0.06em; white-space: nowrap; }
       .devices .dv-edit { flex-wrap: wrap; }
+      .devices .dv-apps label { min-height: 40px; }
       .devices .dv-edit input { flex-basis: 100%; min-height: 40px; font-size: 16px; } /* 16px: iOS zooms in on smaller fields */
     }
   </style>
@@ -823,14 +843,14 @@
         <input type="search" name="q" required autocomplete="off"
                placeholder="Search a movie or a TV show" aria-label="Search a movie or a TV show">
       </label>
-      <button name="in" value="jellyfin" title="Search in Jellyfin"><kbd aria-hidden="true">↵</kbd>Watch</button>
-      <button name="in" value="radarr" title="Add a movie with Radarr"><kbd aria-hidden="true">+</kbd>Movie</button>
-      <button name="in" value="sonarr" title="Add a TV show with Sonarr"><kbd aria-hidden="true">+</kbd>TV show</button>
+      <button name="in" value="jellyfin" data-app="jellyfin" title="Search in Jellyfin"><kbd aria-hidden="true">↵</kbd>Watch</button>
+      <button name="in" value="radarr" data-app="radarr" title="Add a movie with Radarr"><kbd aria-hidden="true">+</kbd>Movie</button>
+      <button name="in" value="sonarr" data-app="sonarr" title="Add a TV show with Sonarr"><kbd aria-hidden="true">+</kbd>TV show</button>
     </form>
 
     <section class="job">
       <h2 class="label tracked">Main job <small>Tracked</small></h2>
-      <a class="slab" href="http://{{$host}}:8096" target="_blank" rel="noopener">
+      <a data-app="jellyfin" class="slab" href="http://{{$host}}:8096" target="_blank" rel="noopener">
         <span class="scan" aria-hidden="true"></span>
         <span class="slab-tag">00 // Stream</span>
         <span class="matrix" aria-hidden="true">
@@ -850,25 +870,25 @@
     <section class="job">
       <h2 class="label">Side jobs <small>04</small></h2>
       <div class="cards">
-        <a class="card" href="http://{{$host}}:7878" target="_blank" rel="noopener">
+        <a data-app="radarr" class="card" href="http://{{$host}}:7878" target="_blank" rel="noopener">
           <span class="scan" aria-hidden="true"></span>
           <span class="card-head"><b>01</b><span>Port :7878</span></span>
           <span class="name">Radarr</span>
           <span class="what">Movies</span>
         </a>
-        <a class="card" href="http://{{$host}}:8989" target="_blank" rel="noopener">
+        <a data-app="sonarr" class="card" href="http://{{$host}}:8989" target="_blank" rel="noopener">
           <span class="scan" aria-hidden="true"></span>
           <span class="card-head"><b>02</b><span>Port :8989</span></span>
           <span class="name">Sonarr</span>
           <span class="what">TV shows</span>
         </a>
-        <a class="card" href="http://{{$host}}:9091" target="_blank" rel="noopener">
+        <a data-app="transmission" class="card" href="http://{{$host}}:9091" target="_blank" rel="noopener">
           <span class="scan" aria-hidden="true"></span>
           <span class="card-head"><b>03</b><span>Port :9091</span></span>
           <span class="name">Transmission</span>
           <span class="what">Downloads</span>
         </a>
-        <a class="card" href="http://{{$host}}:9696" target="_blank" rel="noopener">
+        <a data-app="prowlarr" class="card" href="http://{{$host}}:9696" target="_blank" rel="noopener">
           <span class="scan" aria-hidden="true"></span>
           <span class="card-head"><b>04</b><span>Port :9696</span></span>
           <span class="name">Prowlarr</span>
@@ -879,25 +899,36 @@
 
     <h2 class="label wide telemetry">Telemetry</h2>
 
-    <div class="bot storage" id="storage" role="group" hidden aria-label="Storage used">
+    <div class="bot storage" id="storage" data-app="storage" role="group" hidden aria-label="Storage used">
       <div class="bot-head"><span>00</span><span class="name">Storage</span><span>Memory</span></div>
       <div class="st-row"><span data-st="used"></span><span><span data-st="free"></span> · <span data-st="pct"></span></span></div>
       <span class="st-bar"><i data-st="fill"></i></span>
     </div>
-    <div class="bot quiet" id="quiet" role="group" hidden aria-label="Turtle mode: Transmission slows down while someone uses the network">
+    <div class="bot quiet" id="quiet" data-app="quiet" role="group" hidden aria-label="Turtle mode: Transmission slows down while someone uses the network">
       <div class="bot-head"><span>12</span><span class="name">Turtle</span><span>Netrunner throttle</span></div>
       <div class="errol-row"><span data-qt="state">–</span><span class="errol-looks" role="group" aria-label="Turtle mode"><button type="button" data-qt-mode="auto">Auto</button><button type="button" data-qt-mode="on">On</button><button type="button" data-qt-mode="off">Off</button></span></div>
       <span class="quiet-why" data-qt="why"></span>
     </div>
 
-    <div class="bot devices" id="devices" role="group" hidden aria-label="Devices of the ZeroTier network: let in the ones waiting, rename, remove">
+    <div class="bot devices" id="devices" role="group" hidden aria-label="Devices of the ZeroTier network: let in the ones waiting, rename, remove, choose the apps members see">
       <div class="bot-head"><span>17</span><span class="name">Devices</span><span data-dv="state"></span></div>
-      <ul class="ss-list" data-dv="list"></ul>
-      <span class="errol-looks dv-app" data-dv="app" hidden><button type="button">App settings</button></span>
+      <div class="dv-face" data-dv="open" role="button" tabindex="0" aria-expanded="false" aria-label="Devices: open the list">
+        <dl class="bot-stats">
+          <div><dt>Devices</dt><dd data-dv="count">–</dd></div>
+          <div><dt>Online</dt><dd data-dv="online">–</dd></div>
+          <div class="dv-wait"><dt>Waiting</dt><dd data-dv="waiting">–</dd></div>
+        </dl>
+        <span class="dv-foot"><span data-dv="me"></span><span class="dv-more" data-dv="more">Details →</span></span>
+      </div>
+      <div class="dv-details" data-dv="details" hidden>
+        <ul class="ss-list" data-dv="list"></ul>
+        <div class="dv-views" data-dv="views" hidden><span>Shown to members</span><ul class="dv-apps" data-dv="apps"></ul></div>
+        <span class="errol-looks dv-app" data-dv="app" hidden><button type="button">App settings</button></span>
+      </div>
     </div>
 
 
-    <a class="bot" id="trading-bot" href="http://{{$host}}:8080" target="_blank" rel="noopener" hidden aria-label="Trading bot, open its dashboard">
+    <a class="bot" id="trading-bot" data-app="trading-bot" href="http://{{$host}}:8080" target="_blank" rel="noopener" hidden aria-label="Trading bot, open its dashboard">
       <div class="bot-head"><span>05</span><span class="name">Trading bot</span><em data-tb="mode">PAPER</em><span data-tb="state">Running</span></div>
       <dl class="bot-stats">
         <div><dt>Equity</dt><dd data-tb="equity">–</dd></div>
@@ -910,13 +941,13 @@
       <div class="bot-head bot-foot"><span data-tb="strategy"></span><span data-tb="updated"></span><span class="bot-more">Dashboard :8080 →</span></div>
     </a>
 
-    <a class="bot mandrake" id="mandrake" href="http://{{$host}}:8081" target="_blank" rel="noopener" hidden aria-label="Mandrake, open its dashboard">
+    <a class="bot mandrake" id="mandrake" data-app="mandrake" href="http://{{$host}}:8081" target="_blank" rel="noopener" hidden aria-label="Mandrake, open its dashboard">
       <div class="bot-head"><span>06</span><span class="name"><img class="app-logo" src="http://{{$host}}:8081/mandrake.svg" alt="" width="32" height="32">Mandrake</span><span data-ss="state"></span></div>
       <ul class="ss-list" data-ss="list"></ul>
       <div class="bot-head bot-foot"><span data-ss="updated"></span><span class="bot-more">Dashboard :8081 →</span></div>
     </a>
 
-    <a class="bot kpiece" id="kpiece" href="https://www.kpiece.fr/" target="_blank" rel="noopener" hidden aria-label="One Piece, read the latest scan on KPIECE">
+    <a class="bot kpiece" id="kpiece" data-app="kpiece" href="https://www.kpiece.fr/" target="_blank" rel="noopener" hidden aria-label="One Piece, read the latest scan on KPIECE">
       <div class="bot-head"><span>07</span><span class="name">One Piece</span><span data-kp="arc"></span></div>
       <dl class="bot-stats">
         <div><dt>Latest scan</dt><dd><span data-kp="scan">–</span> <small data-kp="name"></small></dd></div>
@@ -926,7 +957,7 @@
       <div class="bot-head bot-foot"><span data-kp="date"></span><span data-kp="pages"></span><span class="bot-more">Read on KPIECE →</span></div>
     </a>
 
-    <a class="bot ohara" id="ohara" href="http://{{$host}}:8585" target="_blank" rel="noopener" hidden aria-label="Ohara, open the manga library">
+    <a class="bot ohara" id="ohara" data-app="ohara" href="http://{{$host}}:8585" target="_blank" rel="noopener" hidden aria-label="Ohara, open the manga library">
       <div class="bot-head"><span>12</span><span class="name"><img class="app-logo" src="http://{{$host}}:8585/ohara.svg" alt="" width="32" height="32">Ohara</span><span data-oh="state"></span></div>
       <dl class="bot-stats">
         <div><dt>Volumes</dt><dd data-oh="volumes">–</dd></div>
@@ -937,7 +968,7 @@
       <div class="bot-head bot-foot"><span>Manga library</span><span class="bot-more">Read :8585 →</span></div>
     </a>
 
-    <a class="bot kirby" id="kirby" href="http://{{$host}}:8587" target="_blank" rel="noopener" hidden aria-label="Kirby, open the video games library">
+    <a class="bot kirby" id="kirby" data-app="kirby" href="http://{{$host}}:8587" target="_blank" rel="noopener" hidden aria-label="Kirby, open the video games library">
       <div class="bot-head"><span>13</span><span class="name"><img class="app-logo" src="http://{{$host}}:8587/kirby.svg" alt="" width="32" height="32">Kirby</span><span data-kb="state"></span></div>
       <dl class="bot-stats">
         <div><dt>Games</dt><dd data-kb="games">–</dd></div>
@@ -948,7 +979,7 @@
       <div class="bot-head bot-foot"><span>Video games</span><span class="bot-more">Play :8587 →</span></div>
     </a>
 
-    <a class="bot dressrosa" id="dressrosa" href="http://{{$host}}:8686" target="_blank" rel="noopener" hidden aria-label="Dressrosa, open the wardrobes">
+    <a class="bot dressrosa" id="dressrosa" data-app="dressrosa" href="http://{{$host}}:8686" target="_blank" rel="noopener" hidden aria-label="Dressrosa, open the wardrobes">
       <div class="bot-head"><span>14</span><span class="name"><img class="app-logo" src="http://{{$host}}:8686/web/dressrosa.svg" alt="" width="32" height="32">Dressrosa</span><span data-dr="state"></span></div>
       <dl class="bot-stats">
         <div><dt>Wardrobes</dt><dd data-dr="shops">–</dd></div>
@@ -958,7 +989,7 @@
       <div class="bot-head bot-foot"><span>Wardrobes</span><span class="bot-more">Dress :8686 →</span></div>
     </a>
 
-    <a class="bot portkey" id="portkey" href="http://{{$host}}:8589" target="_blank" rel="noopener" hidden aria-label="Portkey, send a link to a film, a series, a game or an app">
+    <a class="bot portkey" id="portkey" data-app="portkey" href="http://{{$host}}:8589" target="_blank" rel="noopener" hidden aria-label="Portkey, send a link to a film, a series, a game or an app">
       <div class="bot-head"><span>15</span><span class="name"><img class="app-logo" src="http://{{$host}}:8589/static/portkey.svg" alt="" width="32" height="32">Portkey</span><span data-pk="state"></span></div>
       <dl class="bot-stats">
         <div><dt>Links</dt><dd data-pk="links">–</dd></div>
@@ -969,7 +1000,7 @@
       <div class="bot-head bot-foot"><span>Links</span><span class="bot-more">Send :8589 →</span></div>
     </a>
 
-    <a class="bot logpose" id="logpose" href="http://{{$host}}:8590" target="_blank" rel="noopener" hidden aria-label="Log Pose, open the card collection">
+    <a class="bot logpose" id="logpose" data-app="logpose" href="http://{{$host}}:8590" target="_blank" rel="noopener" hidden aria-label="Log Pose, open the card collection">
       <div class="bot-head"><span>16</span><span class="name"><img class="app-logo" src="http://{{$host}}:8590/logo.svg" alt="" width="32" height="32">Log Pose</span><span data-lp="state"></span></div>
       <dl class="bot-stats">
         <div><dt>Cards</dt><dd data-lp="cards">–</dd></div>
@@ -980,23 +1011,23 @@
       <div class="bot-head bot-foot"><span>One Piece cards</span><span class="bot-more">Open :8590 →</span></div>
     </a>
 
-    <div class="bot bifrost" id="bifrost" hidden>
+    <div class="bot bifrost" id="bifrost" data-app="bifrost" hidden>
       <a class="bf-open" href="http://{{$host}}:8582" target="_blank" rel="noopener" aria-label="Bifrost, open its dashboard"></a>
       <div class="bot-head"><span>08</span><span class="name">Bifrost</span><span data-bf="state"></span></div>
       <ul class="bot-list" data-bf="list"></ul>
       <div class="bot-head bot-foot"><span data-bf="last"></span><span class="bot-more">Dashboard :8582 →</span><a class="bot-more bf-hb" href="http://{{$host}}:8581" target="_blank" rel="noopener">Homebridge :8581 →</a></div>
     </div>
-    <div class="bot errol" id="errol" role="group" hidden aria-label="The screens: Errol in the living room, Pensieve on the projector">
+    <div class="bot errol" id="errol" data-app="errol" role="group" hidden aria-label="The screens: Errol in the living room, Pensieve on the projector">
       <div class="bot-head"><span>09</span><span class="name">Errol</span><span>Holo-display</span></div>
       <div class="errol-row"><span data-errol="now">–</span><span class="errol-looks"><button type="button" data-errol-look="friday">Friday</button><button type="button" data-errol-look="cyberpunk">Cyberpunk</button><button type="button" data-errol-look="hogwarts">Hogwarts</button></span></div>
       <label class="errol-follow"><input type="checkbox" data-errol="follow"> The screens follow this page's look</label>
     </div>
-    <a class="bot cerebro" id="cerebro" href="#" target="_blank" rel="noopener" hidden aria-label="Cerebro, open the Claude Code sessions of the Mac">
+    <a class="bot cerebro" id="cerebro" data-app="cerebro" href="#" target="_blank" rel="noopener" hidden aria-label="Cerebro, open the Claude Code sessions of the Mac">
       <div class="bot-head"><span>10</span><span class="name">Cerebro</span><span data-cb="state"></span></div>
       <div class="cb-cards" data-cb="list"></div>
       <div class="bot-head bot-foot"><span data-cb="counts"></span><span class="bot-more">X-Mansion :4243 →</span></div>
     </a>
-    <a class="bot printer" id="printer" href="/printer.html" data-accent="#5ef6ff" hidden aria-label="Anycubic printer, open the full view">
+    <a class="bot printer" id="printer" data-app="printer" href="/printer.html" data-accent="#5ef6ff" hidden aria-label="Anycubic printer, open the full view">
       <div class="bot-head"><span>11</span><span class="name" data-pr="name">Anycubic</span><span data-pr="state"></span></div>
       <div class="pr-row">
         <canvas class="pr-view" data-pr="view" hidden aria-label="The printer in 3D: drag to turn it"></canvas>
