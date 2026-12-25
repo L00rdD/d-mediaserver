@@ -390,6 +390,22 @@ class Notifications(Http):
         self.assertEqual(self.ask("/devices/api/push", {"token": "x", "env": "production"})[0], 400)
         self.assertEqual(self.ask("/devices/api/push", {"token": self.TOKEN, "env": "production"}, "10.0.0.9")[0], 404)
 
+    def test_a_chunked_body_is_read(self):
+        import http.client
+
+        body = json.dumps({"token": self.TOKEN, "env": "sandbox"}).encode()
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_address[1])
+        conn.putrequest("POST", "/devices/api/push")
+        conn.putheader("X-Forwarded-For", "172.28.150.190")
+        conn.putheader("Transfer-Encoding", "chunked")
+        conn.endheaders()
+        for part in (body[:20], body[20:]):
+            conn.send(b"%x\r\n%s\r\n" % (len(part), part))
+        conn.send(b"0\r\n\r\n")
+        self.assertEqual(conn.getresponse().status, 204)
+        conn.close()
+        self.assertEqual(devices.push.load(devices.PUSH_FILE)["2e11346321"][0]["env"], "sandbox")
+
     def test_a_removed_device_gets_no_more_notifications(self):
         self.ask("/devices/api/push", {"token": self.TOKEN, "env": "production"})
         self.assertEqual(self.ask("/devices/api/forget", {"node": "2e11346321"})[0], 204)

@@ -378,10 +378,22 @@ class Api(BaseHTTPRequestHandler):
         except (urllib.error.URLError, OSError, ValueError) as error:
             self.answer(502, {"error": f"ZeroTier Central: {error}"})
 
+    def raw_body(self, limit=4096):
+        """The request's body, sent with its length or in chunks (Dart's HttpClient), at most limit bytes."""
+        if "chunked" not in self.headers.get("Transfer-Encoding", "").lower():
+            return self.rfile.read(min(int(self.headers.get("Content-Length") or 0), limit))
+        data = b""
+        while len(data) <= limit:
+            size = int(self.rfile.readline().split(b";")[0].strip() or b"0", 16)
+            if size == 0:
+                break
+            data += self.rfile.read(size)
+            self.rfile.readline()
+        return data[:limit]
+
     def body(self):
-        size = int(self.headers.get("Content-Length") or 0)
         try:
-            body = json.loads(self.rfile.read(min(size, 4096)) or b"{}")
+            body = json.loads(self.raw_body() or b"{}")
         except ValueError:
             raise Refused(400, "not JSON")
         if not isinstance(body, dict):
