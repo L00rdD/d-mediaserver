@@ -35,6 +35,8 @@ services:
       - APNS_KEY_ID=${APNS_KEY_ID:-}
       - APNS_TEAM_ID=${APNS_TEAM_ID:-}
       - APNS_TOPIC=${APNS_TOPIC:-com.l0rdd.mediaserver}
+      # what a phone can follow with the bells of the home page's cards: "id=what it brings,..."
+      - NOTIFY_TOPICS=${NOTIFY_TOPICS:-onepiece=Nouveaux scans de One Piece,ohara=Nouveaux tomes dans Ohara}
     volumes:
       # the admins as the card changes them and the phones' push tokens (create config/devices
       # before the first start)

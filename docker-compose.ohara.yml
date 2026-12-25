@@ -19,6 +19,9 @@ services:
       # followed series gets new ones; Ohara's address, for the links of its messages
       - OHARA_DISCORD_WEBHOOK=${OHARA_DISCORD_WEBHOOK:-}
       - OHARA_URL=${OHARA_URL:-}
+      # the phones that follow Ohara hear of the tomes that come in, through the devices
+      # service's notifications (docker-compose.devices.yml); "" for none
+      - OHARA_NOTIFY_URL=${OHARA_NOTIFY_URL:-http://devices:8592/notify?to=ohara}
     volumes:
       - ${DATA_ROOT:-/mnt/storage}/manga:/manga
       # Ohara reads Prowlarr's API key here

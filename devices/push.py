@@ -1,7 +1,9 @@
 """push: notifications to the d-mediaserver-mobile app's iPhones, through Apple's push service
 (APNs). The app sends its device token to the devices service (POST /devices/api/push), which
 keeps it here by the phone's ZeroTier node; a notification goes to the admin devices (the
-nodes of the devices service's admins file; all devices when it names none) or to all.
+nodes of the devices service's admins file; all devices when it names none), to all, or to
+the phones that follow one of its topics (a new One Piece scan, tomes in Ohara...), chosen
+on each phone.
 
 Used by the devices service (its internal /notify door, for Portkey) and by the watchdog on
 the host, which must alert even when Docker is down: so standard library only, and the two
@@ -15,9 +17,10 @@ Settings, from the environment (or the project's .env for the watchdog):
   APNS_TEAM_ID        the developer team's ID
   APNS_TOPIC          the app's bundle ID (com.l0rdd.mediaserver)
   PUSH_FILE           where the tokens are kept (/state/push.json)
+  TOPICS_FILE         the topics each node follows (/state/topics.json)
   ADMINS_FILE         the devices service's admins (/state/admins.json)
 
-Also a command: python3 push.py [--all] TITLE BODY"""
+Also a command: python3 push.py [--all | --topic TOPIC] TITLE BODY"""
 
 import base64
 import json
@@ -67,12 +70,13 @@ def subscribe(node, token, env, path, now=None):
         save(tokens, path)
 
 
-def drop(node, path):
-    """Forgets a node's tokens (the device was removed)."""
+def drop(node, path, topics_path=None):
+    """Forgets a node's tokens and topics (the device was removed)."""
     with lock:
-        tokens = load(path)
-        if tokens.pop(node, None) is not None:
-            save(tokens, path)
+        for file in filter(None, (path, topics_path)):
+            kept = load(file)
+            if kept.pop(node, None) is not None:
+                save(kept, file)
 
 
 def admins(path):
@@ -84,11 +88,40 @@ def admins(path):
     return [n for n in nodes if isinstance(n, str)] if isinstance(nodes, list) else []
 
 
-def audience(who, push_path, admins_path, admin_nodes=None):
-    """(node, token, env) of the phones to notify: the admins' (all when there is no admin), or all."""
+def topics(path):
+    """The topics each node follows: {node: [topic, ...]}."""
+    followed = load(path)
+    return {node: [t for t in kept if isinstance(t, str)] for node, kept in followed.items() if isinstance(kept, list)}
+
+
+def follow(node, topic, on, path):
+    """Makes a node follow a topic, or stop following it."""
+    with lock:
+        followed = topics(path)
+        kept = [t for t in followed.get(node, []) if t != topic] + ([topic] if on else [])
+        if kept:
+            followed[node] = kept
+        else:
+            followed.pop(node, None)
+        save(followed, path)
+
+
+def chosen(who, admins_path, topics_path, admin_nodes=None):
+    """The nodes a notification is for, None for every node: the admins (all when there is
+    no admin), all, or the followers of a topic."""
+    if who == "all":
+        return None
+    if who == "admins":
+        nodes = admins(admins_path) if admin_nodes is None else list(admin_nodes)
+        return nodes or None
+    return [node for node, kept in topics(topics_path).items() if who in kept]
+
+
+def audience(who, push_path, admins_path, admin_nodes=None, topics_path=""):
+    """(node, token, env) of the phones to notify (see chosen)."""
     tokens = load(push_path)
-    nodes = (admins(admins_path) if admin_nodes is None else list(admin_nodes)) if who == "admins" else []
-    return [(node, t["token"], t["env"]) for node, kept in tokens.items() if not nodes or node in nodes
+    nodes = chosen(who, admins_path, topics_path, admin_nodes)
+    return [(node, t["token"], t["env"]) for node, kept in tokens.items() if nodes is None or node in nodes
             for t in kept if isinstance(t, dict) and TOKEN.match(t.get("token", "")) and t.get("env") in HOSTS]
 
 
@@ -141,7 +174,8 @@ def notify(title, body, who="admins", env=None, run=subprocess.run, now=None, ad
     env = os.environ if env is None else env
     key = setting(env, "APNS_KEY_P8_BASE64")
     push_path = setting(env, "PUSH_FILE", "/state/push.json")
-    phones = audience(who, push_path, setting(env, "ADMINS_FILE", "/state/admins.json"), admin_nodes)
+    phones = audience(who, push_path, setting(env, "ADMINS_FILE", "/state/admins.json"), admin_nodes,
+                      setting(env, "TOPICS_FILE", "/state/topics.json"))
     if not key or not phones:
         return 0
     auth = bearer(base64.b64decode(key), setting(env, "APNS_KEY_ID"), setting(env, "APNS_TEAM_ID"), now, run)
@@ -168,10 +202,13 @@ def forget_token(node, token, path):
 
 
 def main(args, env=None):
-    who = "all" if args[:1] == ["--all"] else "admins"
-    args = args[1:] if who == "all" else args
+    who = "admins"
+    if args[:1] == ["--all"]:
+        who, args = "all", args[1:]
+    elif args[:1] == ["--topic"] and len(args) > 1:
+        who, args = args[1], args[2:]
     if len(args) != 2:
-        print("usage: push.py [--all] TITLE BODY", file=sys.stderr)
+        print("usage: push.py [--all | --topic TOPIC] TITLE BODY", file=sys.stderr)
         return 2
     print(f"sent to {notify(args[0], args[1], who, env)} phone(s)")
     return 0

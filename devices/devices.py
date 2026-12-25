@@ -32,6 +32,7 @@ import re
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -57,6 +58,11 @@ APP = re.compile(r"^[a-z0-9-]{1,32}$")
 # the app's push tokens by node (push.py), and the door the other services notify through:
 # POST /notify {"title", "body", "to": "admins" | "all"}, on the stack's network only
 PUSH_FILE = os.environ.get("PUSH_FILE", "/state/push.json")
+# what a phone can follow, chosen with the bells of the home page's cards (notify.js):
+# "id=what it brings,..."; a service notifies a topic with "to": its id (or ?to=)
+TOPICS_FILE = os.environ.get("TOPICS_FILE", "/state/topics.json")
+TOPICS = dict(t.split("=", 1) for t in os.environ.get(
+    "NOTIFY_TOPICS", "onepiece=Nouveaux scans de One Piece,ohara=Nouveaux tomes dans Ohara").split(",") if "=" in t)
 NOTIFY_PORT = int(os.environ.get("NOTIFY_PORT", "8592"))
 
 cache = {"at": 0.0, "members": []}
@@ -256,12 +262,29 @@ def subscribe(caller, body):
         raise Refused(400, str(error))
 
 
-def notify(body, send=push.notify):
-    """A notification from another service, to the admins or to all the phones."""
-    title, text, to = body.get("title"), body.get("body"), body.get("to", "admins")
-    if not isinstance(title, str) or not isinstance(text, str) or to not in ("admins", "all"):
-        raise Refused(400, "title and body: text; to: admins or all")
-    env = dict(os.environ, PUSH_FILE=PUSH_FILE)
+def subscriptions(caller):
+    """What the asking phone can follow, and whether it gets notifications at all (it gave a token)."""
+    node = member_at(caller)["nodeId"]
+    on = set(push.topics(TOPICS_FILE).get(node, []))
+    return {"push": node in push.load(PUSH_FILE),
+            "topics": [{"id": topic, "name": name, "on": topic in on} for topic, name in TOPICS.items()]}
+
+
+def subscribe_topic(caller, body):
+    """The asking phone follows a topic, or stops."""
+    topic, on = body.get("topic"), body.get("on")
+    if topic not in TOPICS or not isinstance(on, bool):
+        raise Refused(400, f"topic: {' or '.join(TOPICS)}; on: true or false")
+    push.follow(member_at(caller)["nodeId"], topic, on, TOPICS_FILE)
+
+
+def notify(body, to=None, send=push.notify):
+    """A notification from another service: to the admins, to all the phones, or to the
+    followers of a topic; to comes from the body, else from the door's ?to=."""
+    title, text, to = body.get("title"), body.get("body"), body.get("to") or to or "admins"
+    if not isinstance(title, str) or not isinstance(text, str) or (to not in ("admins", "all") and to not in TOPICS):
+        raise Refused(400, f"title and body: text; to: admins, all or {' or '.join(TOPICS)}")
+    env = dict(os.environ, PUSH_FILE=PUSH_FILE, TOPICS_FILE=TOPICS_FILE)
     threading.Thread(target=send, args=(title[:120], text[:400], to, env),
                      kwargs={"admin_nodes": admins()}, daemon=True).start()
 
@@ -301,7 +324,7 @@ def forget_admin(body, _caller):
     """Removing a device takes its admin right away too, the apps hidden from it and its
     notifications."""
     forget(body)
-    push.drop(body["node"], PUSH_FILE)
+    push.drop(body["node"], PUSH_FILE, TOPICS_FILE)
     with lock:
         nodes = admins()
         if body["node"] in nodes:
@@ -401,7 +424,10 @@ class Api(BaseHTTPRequestHandler):
         return body
 
     def do_GET(self):
-        if self.path.split("?")[0] != "/devices/api/status.json":
+        path = self.path.split("?")[0]
+        if path == "/devices/api/topics":
+            return self.serve(lambda: self.answer(200, subscriptions(self.caller())))
+        if path != "/devices/api/status.json":
             return self.answer(404, {"error": "no such route"})
         self.serve(lambda: self.answer(200, status(self.caller())))
 
@@ -411,6 +437,8 @@ class Api(BaseHTTPRequestHandler):
             return self.serve(lambda: (announce(self.caller(), self.body()), self.answer(204)))
         if path == "/devices/api/push":
             return self.serve(lambda: (subscribe(self.caller(), self.body()), self.answer(204)))
+        if path == "/devices/api/topics":
+            return self.serve(lambda: (subscribe_topic(self.caller(), self.body()), self.answer(204)))
         if path not in ACTIONS:
             return self.answer(404, {"error": "no such route"})
         self.serve(lambda: self.act(ACTIONS[path]))
@@ -431,10 +459,11 @@ class Notify(Api):
         self.answer(404, {"error": "no such route"})
 
     def do_POST(self):
-        if self.path.split("?")[0] != "/notify":
+        url = urllib.parse.urlsplit(self.path)
+        if url.path != "/notify":
             return self.answer(404, {"error": "no such route"})
         try:
-            notify(self.body())
+            notify(self.body(), (urllib.parse.parse_qs(url.query).get("to") or [None])[0])
         except Refused as refused:
             return self.answer(refused.status, {"error": str(refused)})
         self.answer(202)

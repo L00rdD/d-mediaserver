@@ -16,6 +16,9 @@ services:
     command: ["python", "-u", "/app/watch.py"]
     environment:
       - KPIECE_WEBHOOK_URL=${KPIECE_WEBHOOK_URL:-}
+      # the phones that follow One Piece, through the devices service's notifications
+      # (docker-compose.devices.yml); "" for none
+      - NOTIFY_URL=${KPIECE_NOTIFY_URL:-http://devices:8592/notify}
       - TZ=${TZ:-Europe/Paris}
     volumes:
       # kpiece.json (served by the home page) and kpiece-seen, next to disk.json

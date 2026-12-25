@@ -67,10 +67,30 @@ class Tokens(unittest.TestCase):
         self.assertEqual(push.audience("admins", self.path, self.admins, {"member0001"}), [("member0001", OTHER, "sandbox")])
 
     def test_drop_forgets_a_node(self):
+        topics = os.path.join(self.folder, "topics.json")
         push.subscribe("n", TOKEN, "production", self.path)
-        push.drop("n", self.path)
+        push.follow("n", "ohara", True, topics)
+        push.drop("n", self.path, topics)
         push.drop("gone", self.path)
         self.assertEqual(push.load(self.path), {})
+        self.assertEqual(push.topics(topics), {})
+
+    def test_a_topic_goes_to_its_followers_only(self):
+        topics = os.path.join(self.folder, "topics.json")
+        push.subscribe("admin00001", TOKEN, "production", self.path)
+        push.subscribe("member0001", OTHER, "sandbox", self.path)
+        self.assertEqual(push.audience("onepiece", self.path, self.admins, topics_path=topics), [], "nobody follows it yet")
+        push.follow("member0001", "onepiece", True, topics)
+        push.follow("member0001", "ohara", True, topics)
+        push.follow("member0001", "ohara", True, topics)
+        self.assertEqual(push.topics(topics), {"member0001": ["onepiece", "ohara"]})
+        self.assertEqual(push.audience("onepiece", self.path, self.admins, topics_path=topics), [("member0001", OTHER, "sandbox")])
+        push.follow("member0001", "onepiece", False, topics)
+        push.follow("member0001", "ohara", False, topics)
+        self.assertEqual(push.topics(topics), {})
+        with open(topics, "w") as f:
+            json.dump({"x": "notalist", "y": ["ohara", 3]}, f)
+        self.assertEqual(push.topics(topics), {"y": ["ohara"]})
 
     def test_broken_files_are_empty(self):
         for text in ("{", "[1]"):
@@ -172,6 +192,8 @@ class Notify(unittest.TestCase):
             notify.assert_called_with("T", "B", "all", self.env)
             self.assertEqual(push.main(["T", "B"], self.env), 0)
             notify.assert_called_with("T", "B", "admins", self.env)
+            self.assertEqual(push.main(["--topic", "onepiece", "T", "B"], self.env), 0)
+            notify.assert_called_with("T", "B", "onepiece", self.env)
         with mock.patch("sys.stderr"):
             self.assertEqual(push.main(["T"]), 2)
 

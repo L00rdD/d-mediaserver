@@ -71,6 +71,7 @@ class Setup(unittest.TestCase):
             mock.patch.object(devices, "ADMINS_FILE", os.path.join(self.tmp(), "state", "admins.json")),
             mock.patch.object(devices, "VIEWS_FILE", os.path.join(self.tmp(), "state", "views.json")),
             mock.patch.object(devices, "PUSH_FILE", os.path.join(self.tmp(), "push.json")),
+            mock.patch.object(devices, "TOPICS_FILE", os.path.join(self.tmp(), "topics.json")),
         ]
         for p in patches:
             p.start()
@@ -408,8 +409,27 @@ class Notifications(Http):
 
     def test_a_removed_device_gets_no_more_notifications(self):
         self.ask("/devices/api/push", {"token": self.TOKEN, "env": "production"})
+        self.ask("/devices/api/topics", {"topic": "ohara", "on": True})
         self.assertEqual(self.ask("/devices/api/forget", {"node": "2e11346321"})[0], 204)
         self.assertEqual(devices.push.load(devices.PUSH_FILE), {})
+        self.assertEqual(devices.push.topics(devices.TOPICS_FILE), {})
+
+    def test_a_phone_chooses_the_topics_it_follows(self):
+        code, answer = self.ask("/devices/api/topics")
+        self.assertEqual(code, 200)
+        self.assertEqual(answer, {"push": False, "topics": [
+            {"id": "onepiece", "name": "Nouveaux scans de One Piece", "on": False},
+            {"id": "ohara", "name": "Nouveaux tomes dans Ohara", "on": False}]})
+        self.ask("/devices/api/push", {"token": self.TOKEN, "env": "production"})
+        self.assertEqual(self.ask("/devices/api/topics", {"topic": "onepiece", "on": True})[0], 204)
+        code, answer = self.ask("/devices/api/topics")
+        self.assertTrue(answer["push"])
+        self.assertEqual([t["on"] for t in answer["topics"]], [True, False])
+        self.assertEqual(self.ask("/devices/api/topics", {"topic": "onepiece", "on": False})[0], 204)
+        self.assertEqual(devices.push.topics(devices.TOPICS_FILE), {})
+        self.assertEqual(self.ask("/devices/api/topics", {"topic": "nope", "on": True})[0], 400)
+        self.assertEqual(self.ask("/devices/api/topics", {"topic": "ohara", "on": "yes"})[0], 400)
+        self.assertEqual(self.ask("/devices/api/topics", forwarded="10.0.0.9")[0], 404)
 
     def test_the_other_services_notify_through_their_own_door(self):
         door = devices.serve(port=0, handler=devices.Notify)
@@ -426,16 +446,18 @@ class Notifications(Http):
 
         sent = []
         real = devices.notify
-        with mock.patch.object(devices, "notify", lambda body: real(body, send=lambda *a, **k: sent.append((a[:3], k)))):
+        with mock.patch.object(devices, "notify", lambda body, to=None: real(body, to, send=lambda *a, **k: sent.append((a[:3], k)))):
             self.assertEqual(post("/notify", {"title": "Gil", "body": "attend l'app"}), 202)
             self.assertEqual(post("/notify", {"title": "v2", "body": "b", "to": "all"}), 202)
+            self.assertEqual(post("/notify?to=ohara", {"title": "One Piece", "body": "T110"}), 202)
             self.assertEqual(post("/notify", {"title": "x", "body": "b", "to": "nobody"}), 400)
             self.assertEqual(post("/elsewhere", {}), 404)
         for _ in range(50):
-            if len(sent) == 2:
+            if len(sent) == 3:
                 break
             time.sleep(0.01)
-        self.assertEqual(sorted(a for a, _ in sent), [("Gil", "attend l'app", "admins"), ("v2", "b", "all")])
+        self.assertEqual(sorted(a for a, _ in sent),
+                         [("Gil", "attend l'app", "admins"), ("One Piece", "T110", "ohara"), ("v2", "b", "all")])
         self.assertEqual(sent[0][1], {"admin_nodes": devices.admins()})
         try:
             urllib.request.urlopen(base + "/notify")
@@ -477,7 +499,8 @@ class Contract(unittest.TestCase):
 
     def test_every_route_of_the_contract_is_served(self):
         routes = self.contract["devices"]["routes"]
-        served = {"GET /devices/api/status.json", "POST /devices/api/me", "POST /devices/api/push"} | {
+        served = {"GET /devices/api/status.json", "POST /devices/api/me", "POST /devices/api/push",
+                  "GET /devices/api/topics", "POST /devices/api/topics"} | {
             f"POST {p}" for p in devices.ACTIONS}
         self.assertEqual(set(routes), served)
 

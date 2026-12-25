@@ -129,6 +129,33 @@ class Notify(unittest.TestCase):
         self.assertEqual((embed["title"], embed["description"]), ("Scan 1161", "Arc Elbaf"))
 
 
+class Phones(unittest.TestCase):
+    LATEST = {"scan": 1170, "name": "Loki", "url": "https://k/1170", "arc": "Elbaf", "pages": 17}
+
+    def test_the_followers_of_one_piece_hear_of_the_scan(self):
+        with mock.patch.object(watch, "PHONES", "http://devices:8592/notify"), mock.patch("urllib.request.urlopen") as urlopen:
+            watch.tell_phones(self.LATEST)
+            watch.tell_phones(dict(self.LATEST, name=""))
+        first, bare = (json.loads(c[0][0].data) for c in urlopen.call_args_list)
+        self.assertEqual(urlopen.call_args_list[0][0][0].full_url, "http://devices:8592/notify")
+        self.assertEqual(first, {"title": "One Piece : scan 1170", "body": "Loki, à lire sur KPIECE", "to": "onepiece"})
+        self.assertEqual(bare["body"], "Arc Elbaf, à lire sur KPIECE")
+
+    def test_discord_and_the_phones_each_on_their_own(self):
+        with mock.patch.object(watch, "WEBHOOK", "https://d/1"), mock.patch.object(watch, "PHONES", "http://p"), \
+                mock.patch.object(watch, "notify", side_effect=OSError("discord down")) as discord, \
+                mock.patch.object(watch, "tell_phones") as phones, mock.patch.object(watch, "log") as log:
+            watch.announce(self.LATEST)
+        discord.assert_called_once_with(self.LATEST)
+        phones.assert_called_once_with(self.LATEST)
+        log.assert_called_once_with("announce failed: OSError('discord down')")
+        with mock.patch.object(watch, "WEBHOOK", ""), mock.patch.object(watch, "PHONES", ""), \
+                mock.patch.object(watch, "notify") as discord, mock.patch.object(watch, "tell_phones") as phones:
+            watch.announce(self.LATEST)
+        discord.assert_not_called()
+        phones.assert_not_called()
+
+
 class WaitTime(unittest.TestCase):
     def status(self, delta):
         at = datetime.now(watch.PARIS) + delta
@@ -173,7 +200,7 @@ class Main(unittest.TestCase):
         json.loads(written[0][1])
         notify.assert_not_called()
         self.assertEqual(sleeps, [60])
-        self.assertEqual(logs, ["watching KPIECE every 300 s, Discord on, last scan seen: None"])
+        self.assertEqual(logs, ["watching KPIECE every 300 s, Discord on, phones off, last scan seen: None"])
 
     def test_new_scan_is_posted_once(self):
         statuses = [self.status(1161), self.status(1162), self.status(1162)]

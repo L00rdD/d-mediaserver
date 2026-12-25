@@ -73,6 +73,35 @@
           "404": "the address is no member of the network"
         }
       },
+      "GET /devices/api/topics": {
+        "about": "What the asking phone can follow (a new One Piece scan, tomes in Ohara...), each with whether it follows it, and whether it gets notifications at all (it gave a token). The home page's cards show a bell from it, in the app only.",
+        "answer": {
+          "push": "boolean",
+          "topics": [
+            {
+              "id": "string",
+              "name": "string",
+              "on": "boolean"
+            }
+          ]
+        },
+        "answers": {
+          "200": "the topics",
+          "404": "the address is no member of the network"
+        }
+      },
+      "POST /devices/api/topics": {
+        "about": "The asking phone follows a topic, or stops.",
+        "body": {
+          "topic": "string, a topic's id",
+          "on": "boolean"
+        },
+        "answers": {
+          "204": "done",
+          "400": "no such topic, or on is no boolean",
+          "404": "the address is no member of the network"
+        }
+      },
       "POST /devices/api/authorize": {
         "about": "Lets a waiting device into the network.",
         "body": {

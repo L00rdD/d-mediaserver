@@ -8,7 +8,8 @@ is not out yet.
 
 It writes what the home page shows to /status/kpiece.json and, when a scan
 newer than the last one seen comes out, posts its link to the Discord webhook
-in KPIECE_WEBHOOK_URL (optional). The last scan seen is kept in
+in KPIECE_WEBHOOK_URL (optional) and tells the phones that follow One Piece through
+the devices service's notifications (NOTIFY_URL, optional). The last scan seen is kept in
 /status/kpiece-seen, so a restart never posts the same scan twice; the very
 first run only remembers the current scan.
 
@@ -28,6 +29,8 @@ CDN = "https://cdn.kpiece.fr/"
 SITE = "https://www.kpiece.fr/"
 STATUS = os.environ.get("KPIECE_STATUS_DIR", "/status")
 WEBHOOK = os.environ.get("KPIECE_WEBHOOK_URL", "").strip()
+# the devices service's door, the phones that follow the "onepiece" topic (devices/push.py)
+PHONES = os.environ.get("NOTIFY_URL", "").strip()
 INTERVAL = int(os.environ.get("KPIECE_INTERVAL", "300"))
 # Around the expected release, check every minute (the CDN caches for 60 s)
 FAST_BEFORE = timedelta(minutes=5)
@@ -124,6 +127,26 @@ def notify(latest):
     urllib.request.urlopen(req, timeout=20).close()
 
 
+def tell_phones(latest):
+    """The new scan to the phones that follow One Piece."""
+    title = f"One Piece : scan {latest['scan']}"
+    body = latest["name"] or f"Arc {latest['arc']}"
+    payload = {"title": title, "body": f"{body}, à lire sur KPIECE", "to": "onepiece"}
+    req = urllib.request.Request(PHONES, data=json.dumps(payload).encode(),
+                                 headers={"Content-Type": "application/json", "User-Agent": "mediaserver kpiece watcher"})
+    urllib.request.urlopen(req, timeout=20).close()
+
+
+def announce(latest):
+    """Discord and the phones, each on its own: one down does not keep the other silent."""
+    for target, send in ((WEBHOOK, notify), (PHONES, tell_phones)):
+        if target:
+            try:
+                send(latest)
+            except Exception as e:
+                log(f"announce failed: {e!r}")
+
+
 def wait_time(status):
     if status and status["next"]:
         at = datetime.fromisoformat(status["next"]["at"])
@@ -134,7 +157,8 @@ def wait_time(status):
 
 def main():
     seen = read_seen()
-    log(f"watching KPIECE every {INTERVAL} s, Discord {'on' if WEBHOOK else 'off'}, last scan seen: {seen}")
+    log(f"watching KPIECE every {INTERVAL} s, Discord {'on' if WEBHOOK else 'off'}, "
+        f"phones {'on' if PHONES else 'off'}, last scan seen: {seen}")
     while True:
         status = None
         try:
@@ -144,8 +168,7 @@ def main():
             if seen is None or latest["scan"] > seen:
                 if seen is not None:
                     log(f"scan {latest['scan']} is out: {latest['url']}")
-                    if WEBHOOK:
-                        notify(latest)
+                    announce(latest)
                 seen = latest["scan"]
                 write("kpiece-seen", f"{seen}\n")
         except Exception as e:  # network, site or Discord down: try again next round

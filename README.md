@@ -606,7 +606,9 @@ APNS_KEY_ID=XXXXXXXXXX
 APNS_TEAM_ID=...          # the developer team
 ```
 
-Without it, nothing is sent. `docker exec devices python /app/push.py "Title" "Text"` notifies the admins by hand (`--all` for everyone).
+Each phone also chooses what it follows: in the app, a bell 🔔 on the *One Piece* card (a new scan on KPIECE) and on the *Ohara* card (tomes that came in) turns that topic on or off for this phone (`NOTIFY_TOPICS`, kept in `config/devices/topics.json`). The kpiece watcher and Ohara (`OHARA_NOTIFY_URL`) tell the topic's followers through the service's internal door, `http://devices:8592/notify`.
+
+Without it, nothing is sent. `docker exec devices python /app/push.py "Title" "Text"` notifies the admins by hand (`--all` for everyone, `--topic onepiece` for a topic's followers).
 
 ## 🎮 Video Games (optional)
 
