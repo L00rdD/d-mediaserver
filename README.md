@@ -426,7 +426,7 @@ See what it did: `journalctl -u mediaserver-fakes -n 20`. Stop it: `sudo systemc
 
 ## 🛡️ Garp: Watch Over the Pi (optional)
 
-Garp keeps watch over the Pi and bans those who try ohara-gate's password. It lives in its own private repository, cloned here as `garp/` (ignored by this one); its README says how to switch it on.
+Garp keeps watch over the Pi and says on Discord what changed. It lives in its own private repository, cloned here as `garp/` (ignored by this one); its README says how to switch it on.
 
 ---
 
@@ -539,22 +539,6 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.ohara.yml
 ```
 
 Update it with `docker compose build ohara && docker compose up -d ohara`.
-
-#### Ohara from the internet, behind a password (optional)
-
-`docker-compose.tunnel.yml` opens Ohara outside the home network without a domain nor a Cloudflare account: a Cloudflare quick tunnel gives an address on `trycloudflare.com`, which leads to `ohara-gate`, a Caddy that asks for a user and a password before letting through to Ohara. The address changes every day at `TUNNEL_HOUR` (8 by default), and each new one is said on the Discord channel linked in Ohara's settings; should the tunnel fall during the day, it comes back under a new address, said as well. The password never goes to Discord: whoever sees a link cannot get in without it.
-
-Make the password's hash, then add the file after Ohara's in your `.env` and run `docker compose up -d --build` (single quotes around the hash: it is full of `$`):
-
-```text
-docker run --rm caddy:latest caddy hash-password -p '<password>'
-
-COMPOSE_FILE=docker-compose.yml:docker-compose.ohara.yml:docker-compose.tunnel.yml
-TUNNEL_USER=ohara
-TUNNEL_HASH='<hash>'
-```
-
-`docker logs ohara-tunnel` shows the address of the day.
 
 ## 🔗 Portkey Links (optional)
 

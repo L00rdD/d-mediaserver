@@ -27,8 +27,6 @@ jobs:
           - { name: printer, dockerfile: printer/Dockerfile }
           - { name: quiet, dockerfile: quiet/Dockerfile }
           - { name: screen, dockerfile: screen/Dockerfile }
-          - { name: ohara-gate, dockerfile: tunnel/gate.Dockerfile }
-          - { name: ohara-tunnel, dockerfile: tunnel/Dockerfile }
           - { name: games-share, dockerfile: games/Dockerfile }
           - { name: transmission-port, dockerfile: vpn/Dockerfile }
     steps:
