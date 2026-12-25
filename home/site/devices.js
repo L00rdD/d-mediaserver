@@ -251,8 +251,9 @@
       const li = el("li");
       li.className = "dv-row";
       li.classList.toggle("waiting", !d.authorized);
-      // a device waiting has no address yet; its node is already its name, unless it has one
-      const addr = d.authorized ? d.ip : d.name ? d.node : "asks to join";
+      // a device waiting has no address yet; a named device shows its node beside its
+      // address, an unnamed one already shows it as its name
+      const addr = !d.authorized && !d.name ? "asks to join" : [d.authorized && d.ip, d.name && d.node].filter(Boolean).join(" · ");
       li.append(who(d), cell("dv-addr", addr), cell("dv-seen", ago(d.lastSeen)));
       // an older service says nothing of admins: any device may
       if (s.admin !== false) li.append(actions(d));

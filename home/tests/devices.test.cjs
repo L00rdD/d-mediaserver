@@ -31,9 +31,9 @@ test("the devices, the ones waiting first, as the service lists them", async () 
   assert.deepEqual(cells(rows[0]), ["4c5cd4244b", "asks to join", "never seen"]);
   assert.deepEqual(tags(rows[0]), ["waiting"]);
   assert.ok(rows[0].classList.contains("waiting"));
-  assert.deepEqual(cells(rows[1]), ["dpi", "172.28.165.96", "just now"]);
+  assert.deepEqual(cells(rows[1]), ["dpi", "172.28.165.96 · 1eb1b19046", "just now"]);
   assert.deepEqual(tags(rows[1]), ["server"]);
-  assert.deepEqual(cells(rows[2]), ["iPhone", "172.28.150.190", "10 min ago"]);
+  assert.deepEqual(cells(rows[2]), ["iPhone", "172.28.150.190 · 2e11346321", "10 min ago"]);
   assert.deepEqual(tags(rows[2]), ["this device", "app"]);
   assert.deepEqual(buttons(rows[0]).map((b) => b.textContent), ["Let in"]);
   assert.deepEqual(buttons(rows[1]).map((b) => b.textContent), ["Rename"], "the server cannot be removed");
@@ -95,6 +95,16 @@ test("a waiting device with a name shows its node as its address", async () => {
   const { part } = page({ id: "devices", answers: { [STATUS]: { devices: [{ ...waiting, name: "Pixel" }] } } });
   await run("devices.js");
   assert.deepEqual(cells(part("list").children[0]), ["Pixel", "4c5cd4244b", "never seen"]);
+});
+
+test("a device let in shows its node beside its address, unless the node is its name", async () => {
+  const unnamed = { ...phone, name: "", self: false };
+  const { part } = page({ id: "devices", answers: { [STATUS]: { devices: [phone, unnamed, { ...phone, ip: "" }] } } });
+  await run("devices.js");
+  const rows = part("list").children;
+  assert.deepEqual(cells(rows[0]), ["iPhone", "172.28.150.190 · 2e11346321", "10 min ago"]);
+  assert.deepEqual(cells(rows[1]), ["2e11346321", "172.28.150.190", "10 min ago"]);
+  assert.deepEqual(cells(rows[2]), ["iPhone", "2e11346321", "10 min ago"]);
 });
 
 test("renaming opens a field in the card; an empty name changes nothing, Cancel closes it", async () => {
