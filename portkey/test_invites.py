@@ -61,6 +61,22 @@ class Pieces(unittest.TestCase):
         self.assertFalse(invites.installable({"device": None}, {"udids": [UDID]}))
         self.assertFalse(invites.installable(link, None))
 
+    def test_a_registered_iphone_sees_where_its_app_stands(self):
+        link = {"path": "Gil", "device": {"udid": UDID, "product": "iPhone15,5"}}
+        page = invites.page("t" * 32, link, None, "https://door.example", now=1000)
+        self.assertIn("pas encore lancée", page)
+        self.assertIn('http-equiv="refresh"', page)
+        link["build"] = {"state": "running", "where": "mac", "since": 1000}
+        self.assertIn("sur le Mac : elle vient de démarrer", invites.page("t" * 32, link, None, "", now=1030))
+        link["build"] = {"state": "running", "where": "github", "since": 1000}
+        self.assertIn("sur GitHub : elle a démarré il y a 3 min", invites.page("t" * 32, link, None, "", now=1200))
+        link["build"] = {"state": "failed", "since": 1000}
+        self.assertIn("a échoué", invites.page("t" * 32, link, None, "", now=1200))
+        ready = invites.page("t" * 32, link, {"udids": [UDID]}, "https://door.example")
+        self.assertIn("Installer l'app", ready)
+        self.assertNotIn('http-equiv="refresh"', ready)
+        self.assertNotIn('http-equiv="refresh"', invites.page("t" * 32, {"path": "Gil"}, None, ""))
+
     def test_the_manifest_points_at_the_ipa(self):
         items = plistlib.loads(invites.manifest("https://door.example/x/app.ipa", {"version": "3", "bundle": "b"}))["items"]
         self.assertEqual(items[0]["assets"][0]["url"], "https://door.example/x/app.ipa")

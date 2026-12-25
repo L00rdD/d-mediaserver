@@ -19,6 +19,7 @@ import os
 import secrets
 import plistlib
 import re
+import time
 import uuid
 from xml.sax.saxutils import escape
 
@@ -138,7 +139,24 @@ def update(info, base, path=None):
     return {"version": str(info.get("version", "")), "short": str(info.get("short", "")), "install": install}
 
 
-def page(token, link, info, base):
+def waiting(build, now=None):
+    """Where the app stands for a registered iPhone the build does not know yet: not started,
+    under way (since when, on the Mac or GitHub), or failed. The page reloads itself meanwhile."""
+    build = build or {}
+    state = build.get("state")
+    if state == "running":
+        minutes = max(0, int(((now or time.time()) - build.get("since", now or time.time())) // 60))
+        where, usual = ("sur le Mac", "une à deux minutes") if build.get("where") == "mac" else ("sur GitHub", "trois à cinq minutes")
+        since = "vient de démarrer" if minutes < 1 else f"a démarré il y a {minutes} min"
+        return f"""<p><b>L'app se construit</b> {where} : elle {since}, ça prend d'habitude {usual}.</p>
+<p class="small">Cette page se met à jour toute seule : le bouton pour l'installer apparaîtra ici.</p>"""
+    if state == "failed":
+        return """<p>La construction de l'app a échoué. On la relance : garde cette page, elle se met à jour toute seule.</p>"""
+    return """<p>L'app n'est pas encore lancée pour ton iPhone. Dès qu'elle se construit, cette page le dira
+(elle se met à jour toute seule) et le bouton pour l'installer apparaîtra ici.</p>"""
+
+
+def page(token, link, info, base, now=None):
     """The invitation's page: register the iPhone, wait for the app, install it."""
     name = html.escape(link.get("path", ""))
     device = link.get("device")
@@ -150,14 +168,15 @@ def page(token, link, info, base):
 active <b>Réglages → Confidentialité et sécurité → Mode développeur</b>.</p>"""
     elif device:
         body = f"""<p>Ton iPhone ({html.escape(device.get("name") or device.get("product", ""))}) est enregistré.</p>
-<p>L'app arrive bientôt : reviens sur cette page quand on te le dit, le bouton pour l'installer sera là.</p>"""
+{waiting(link.get("build"), now)}"""
     else:
         body = f"""<p>Pour recevoir l'app, ton iPhone doit d'abord se faire connaître.</p>
 <a class="b" href="/i/{token}/profile.mobileconfig">Enregistrer mon iPhone</a>
 <ol class="small"><li>Touche le bouton, puis <b>Autoriser</b>.</li>
 <li>Ouvre <b>Réglages</b> : en haut, <b>Profil téléchargé</b>, puis <b>Installer</b>.</li>
 <li>Tu reviens ici tout seul ; rien ne reste installé.</li></ol>"""
-    return f"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
+    refresh = '<meta http-equiv="refresh" content="20">' if device and not installable(link, info) else ""
+    return f"""<!doctype html><html lang="fr"><head><meta charset="utf-8">{refresh}
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Media Server</title>
 <style>body{{font:17px/1.5 system-ui;background:#02070d;color:#e6f6ff;margin:0;padding:40px 24px;text-align:center}}
 h1{{color:#73e3ff;font-weight:600}}p{{color:#9fb6c3;max-width:30em;margin:14px auto}}.small{{font-size:15px;color:#8fb0c2;
