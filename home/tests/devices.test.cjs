@@ -212,8 +212,8 @@ test("the card keeps to contracts/mobile.json", () => {
   assert.ok(source.includes(`"${contract.userAgent.prefix}"`), "the app's user agent prefix");
   assert.ok(source.includes(`window.${contract.bridge.object}.${contract.bridge.method}`), "the bridge");
   for (const type of Object.keys(contract.bridge.messages)) assert.ok(source.includes(`type: "${type}"`), type);
-  // every route but /me, which the app calls
-  for (const route of Object.keys(contract.devices.routes).filter((r) => !r.endsWith("/me"))) {
+  // every route but /me and /push, which the app calls
+  for (const route of Object.keys(contract.devices.routes).filter((r) => !r.endsWith("/me") && !r.endsWith("/push"))) {
     const name = route.split("/devices/api/")[1];
     assert.ok(source.includes(`"${name}"`), route);
   }
