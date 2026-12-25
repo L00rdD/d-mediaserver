@@ -22,6 +22,9 @@ Settings come from the project's .env (next to this folder):
                         when all is well, so it warns you when the Pi itself
                         is off or offline and cannot post anything
   HOME_PORT             port of the home page (80)
+  APNS_KEY_P8_BASE64…   the devices service's notification settings: the same message
+                        goes to the admins' iPhones (devices/push.py, run from here so
+                        that it goes out even with Docker down)
 
 Only the Python standard library: it runs on the host, outside Docker.
 """
@@ -277,6 +280,27 @@ def deliver(webhook, lines, sent):
         sent()
 
 
+def plain(line):
+    return line.replace("**", "")
+
+
+def push_alert(env, lines, push=None):
+    """The message to the admins' iPhones too, once (devices/push.py and the devices service's
+    files); nothing without an APNs key."""
+    if not lines or not env.get("APNS_KEY_P8_BASE64"):
+        return
+    try:
+        if push is None:
+            sys.path.insert(0, str(PROJECT / "devices"))
+            import push
+        state = PROJECT / "config" / "devices"
+        settings = dict(env, PUSH_FILE=str(state / "push.json"), ADMINS_FILE=str(state / "admins.json"))
+        sent = push.notify("Media server", "\n".join(plain(line) for line in lines), "admins", settings)
+        log(f"notified {sent} iPhone(s)")
+    except Exception as e:
+        log(f"iPhone notification failed: {e}")
+
+
 def triage(problems, since, reported, now):
     """(since, lasting, due, resolved): when each problem was first seen, those
     past their grace, those to post now, those gone since they were posted.
@@ -312,6 +336,7 @@ def main():
     alarm = problem_lines(host, now, problems, since) if due else []
     lines = message_lines(host, alarm, actions, resolved)
     deliver(webhook, lines, lambda: mark_sent(reported, due, resolved, now))
+    push_alert(env, lines)
 
     summary = "; ".join(problems[k][0] for k in sorted(problems)) or "all good"
     ping(env.get("WATCHDOG_PING_URL"), not lasting, summary)

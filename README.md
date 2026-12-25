@@ -598,6 +598,16 @@ Who may let in, rename and remove is up to you: list your own devices' nodes in 
 DEVICES_ADMINS=a5d5c7f244,dc0bda24ec   # the nodes, comma separated
 ```
 
+The same service sends **notifications** to the iPhones running the d-mediaserver-mobile app, through Apple's push service: to the admins, an iPhone that registered for the app and waits for it, then its app ready (Portkey), and the watchdog's alerts (the same message as on Discord, sent from the host so that it goes out with Docker down); to everyone, a new version of the app. The app asks once for the permission and gives its token to the service, kept in `config/devices/push.json` by node. It needs an APNs key of the Apple developer account that signs the app (*Certificates, IDs & Profiles*, *Keys*, *Apple Push Notifications service*), in `.env`:
+
+```bash
+APNS_KEY_P8_BASE64=...    # base64 -i AuthKey_XXXXXXXXXX.p8
+APNS_KEY_ID=XXXXXXXXXX
+APNS_TEAM_ID=...          # the developer team
+```
+
+Without it, nothing is sent. `docker exec devices python /app/push.py "Title" "Text"` notifies the admins by hand (`--all` for everyone).
+
 ## 🎮 Video Games (optional)
 
 [Kirby](https://github.com/L00rdD/kirby) does for games what Radarr does for films, on `http://<pi>:8587`, one section per console: Switch, NES to Wii U, Game Boy to 3DS, PlayStation 1 to 5, PSP and Vita, Xbox, Sega, Neo Geo, PC Engine and PC. Its catalogues need no key nor account: [titledb](https://github.com/blawar/titledb) for the Switch (French names, eShop icons), [libretro's box arts](https://github.com/libretro-thumbnails) for the older consoles up to the PS3, Wii U and first Xbox, Steam for the PC. The PS4, PS5, Vita, Xbox 360 and One have no open catalogue: they are searched directly on the indexers.

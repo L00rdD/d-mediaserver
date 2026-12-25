@@ -1,8 +1,11 @@
+import http.server
 import json
 import os
 import plistlib
 import sys
 import tempfile
+import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -168,6 +171,68 @@ class Doors(Base):
             self.assertEqual(waiting(), [{"name": "Léa", "build": "running"}])
             put_build(self.app, [UDID])
             self.assertEqual(waiting(), [], "its app is there")
+
+    def test_the_admins_hear_of_each_step_and_everyone_of_a_new_version(self):
+        with mock.patch.object(portkey, "notify") as notify:
+            self.ask(f"/i/{self.token}/udid", answer_of())
+            self.ask(f"/i/{self.token}/udid", answer_of())  # the same iPhone again
+            notify.assert_called_once_with("Léa attend l'app", mock.ANY)
+            portkey.building(self.token, {"state": "running"})
+            portkey.building(self.token, {"state": "done"})
+            self.assertEqual(notify.call_args.args[0], "L'app de Léa est prête")
+            portkey.building(self.token, {"state": "running"})
+            portkey.building(self.token, {"state": "failed", "why": "GitHub a refusé"})
+            self.assertEqual(notify.call_args.args, ("L'app de Léa n'a pas pu être construite", "GitHub a refusé"))
+            portkey.building("unknown", {"state": "done"})
+            portkey.received("unknown", {"udid": "x"})
+            self.assertEqual(notify.call_count, 3)
+
+            release = os.path.join(self.tmp.name, "release.json")
+            put_build(self.app, [], version="5")
+            with open(os.path.join(self.app, "app.json"), "w") as f:
+                json.dump({"version": "5", "short": "0.1.31", "udids": []}, f)
+            with mock.patch.object(portkey, "RELEASE", release):
+                portkey.releasing({"state": "running"})
+                portkey.releasing({"state": "done"})
+                self.assertEqual(notify.call_args.args, ("Nouvelle version de l'app 0.1.31", "Ouvre l'app pour l'installer.", "all"))
+                portkey.releasing({"state": "done"})  # seen again: no second one
+                portkey.releasing({"state": "running"})
+                portkey.releasing({"state": "failed"})
+                self.assertEqual(notify.call_args.args[0], "La nouvelle version n'a pas pu être construite")
+            self.assertEqual(notify.call_count, 5)
+
+    def test_notifications_go_to_the_devices_service(self):
+        got = []
+
+        class Door(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                got.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                self.send_response(202)
+                self.end_headers()
+
+            def log_message(self, *a):
+                pass
+
+        door = http.server.HTTPServer(("127.0.0.1", 0), Door)
+        threading.Thread(target=door.serve_forever, daemon=True).start()
+        self.addCleanup(door.shutdown)
+        with mock.patch.object(portkey, "NOTIFY", f"http://127.0.0.1:{door.server_address[1]}/notify"):
+            portkey.notify("T", "B", "all")
+            for _ in range(100):
+                if got:
+                    break
+                time.sleep(0.01)
+        self.assertEqual(got, [{"title": "T", "body": "B", "to": "all"}])
+        with mock.patch.object(portkey, "NOTIFY", ""), mock.patch.object(portkey.threading, "Thread") as thread:
+            portkey.notify("T", "B")
+            thread.assert_not_called()
+        with mock.patch.object(portkey, "NOTIFY", "http://127.0.0.1:9/notify"), mock.patch("builtins.print") as said:
+            portkey.notify("T", "B")
+            for _ in range(200):
+                if said.called:
+                    break
+                time.sleep(0.01)
+            self.assertIn("notify:", said.call_args.args[0])
 
     def test_a_build_for_other_iphones_installs_nothing(self):
         self.ask(f"/i/{self.token}/udid", answer_of())

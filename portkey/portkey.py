@@ -58,6 +58,8 @@ DATA = os.environ.get("PORTKEY_DATA", "/data")
 STATE = os.environ.get("PORTKEY_STATE", "/state/links.json")
 # "Publier une nouvelle version": where its build stands
 RELEASE = os.environ.get("PORTKEY_RELEASE", "/state/release.json")
+# the devices service's door for notifications to the app's iPhones (devices/push.py), "" for none
+NOTIFY = os.environ.get("NOTIFY_URL", "")
 ADMIN_PORT = int(os.environ.get("PORTKEY_ADMIN_PORT", "8589"))
 PUBLIC_PORT = int(os.environ.get("PORTKEY_PUBLIC_PORT", "8590"))
 # cloudflared's metrics server says the quick tunnel's address on /quicktunnel
@@ -507,22 +509,50 @@ def alive(token, path=None, now=None):
     return link if link and link["expires"] > (now or time.time()) else None
 
 
+def notify(title, body, to="admins"):
+    """A notification to the app's iPhones through the devices service (NOTIFY_URL), in the
+    background; nothing without it or while it does not answer."""
+    if not NOTIFY:
+        return
+
+    def send():
+        request = urllib.request.Request(NOTIFY, json.dumps({"title": title, "body": body, "to": to}).encode(),
+                                         {"Content-Type": "application/json"}, method="POST")
+        try:
+            urllib.request.urlopen(request, timeout=5).close()
+        except OSError as e:
+            print(f"notify: {e}", flush=True)
+
+    threading.Thread(target=send, daemon=True).start()
+
+
 def received(token, device, path=None):
-    """Keeps the iPhone an invitation's profile answered with."""
+    """Keeps the iPhone an invitation's profile answered with; the admins hear of a new one."""
     with lock:
         links = load(path)
-        if token in links:
-            links[token]["device"] = device
-            save(links, path)
+        if token not in links:
+            return
+        new = (links[token].get("device") or {}).get("udid") != device.get("udid")
+        links[token]["device"] = device
+        save(links, path)
+    if new:
+        notify(f"{links[token]['path']} attend l'app", "Son iPhone est enregistré : envoie-lui l'app depuis Portkey.")
 
 
 def building(token, build, path=None):
-    """Keeps where an invitation's build stands."""
+    """Keeps where an invitation's build stands; the admins hear when it ends."""
     with lock:
         links = load(path)
-        if token in links:
-            links[token]["build"] = build
-            save(links, path)
+        if token not in links:
+            return
+        before = (links[token].get("build") or {}).get("state")
+        links[token]["build"] = build
+        save(links, path)
+    name = links[token]["path"]
+    if before == "running" and build.get("state") == "done":
+        notify(f"L'app de {name} est prête", "Il peut l'installer depuis son invitation.")
+    elif before == "running" and build.get("state") == "failed":
+        notify(f"L'app de {name} n'a pas pu être construite", build.get("why") or "Relance-la depuis Portkey.")
 
 
 def follow_builds(path=None, follow=builds.follow):
@@ -547,8 +577,17 @@ def release(path=None):
 
 
 def releasing(build, path=None):
+    """Keeps where a new version's build stands; once there, every iPhone hears of it."""
     with lock:
+        before = release(path).get("state")
         save(build, path or RELEASE)
+    if before != "running":
+        return
+    if build.get("state") == "done":
+        short = (app_build() or {}).get("short", "")
+        notify(f"Nouvelle version de l'app {short}".strip(), "Ouvre l'app pour l'installer.", "all")
+    elif build.get("state") == "failed":
+        notify("La nouvelle version n'a pas pu être construite", build.get("why") or "Relance-la depuis Portkey.")
 
 
 def app_build():

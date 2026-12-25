@@ -33,6 +33,9 @@ services:
       # the Mac's build service, tried before GitHub (the app's scripts/build_agent.py)
       - MAC_BUILDER=${PORTKEY_MAC_BUILDER:-}
       - MAC_BUILDER_KEY=${PORTKEY_MAC_BUILDER_KEY:-}
+      # the admins hear of an iPhone waiting and of its app, every iPhone of a new version,
+      # through the devices service's notifications (docker-compose.devices.yml); "" for none
+      - NOTIFY_URL=${PORTKEY_NOTIFY_URL:-http://devices:8592/notify}
     # the apps are reached on their published ports, through the host
     extra_hosts:
       - host.docker.internal:host-gateway

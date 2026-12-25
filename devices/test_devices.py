@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -69,6 +70,7 @@ class Setup(unittest.TestCase):
             mock.patch.object(devices, "SELF", PI),
             mock.patch.object(devices, "ADMINS_FILE", os.path.join(self.tmp(), "state", "admins.json")),
             mock.patch.object(devices, "VIEWS_FILE", os.path.join(self.tmp(), "state", "views.json")),
+            mock.patch.object(devices, "PUSH_FILE", os.path.join(self.tmp(), "push.json")),
         ]
         for p in patches:
             p.start()
@@ -379,6 +381,53 @@ class Http(Setup):
             self.assertEqual(self.ask("/devices/api/me", {"name": "x"})[0], 404)
 
 
+class Notifications(Http):
+    TOKEN = "ab" * 32
+
+    def test_the_app_gives_its_token_under_its_node(self):
+        self.assertEqual(self.ask("/devices/api/push", {"token": self.TOKEN, "env": "production"})[0], 204)
+        self.assertEqual(devices.push.load(devices.PUSH_FILE)["2e11346321"][0]["token"], self.TOKEN)
+        self.assertEqual(self.ask("/devices/api/push", {"token": "x", "env": "production"})[0], 400)
+        self.assertEqual(self.ask("/devices/api/push", {"token": self.TOKEN, "env": "production"}, "10.0.0.9")[0], 404)
+
+    def test_a_removed_device_gets_no_more_notifications(self):
+        self.ask("/devices/api/push", {"token": self.TOKEN, "env": "production"})
+        self.assertEqual(self.ask("/devices/api/forget", {"node": "2e11346321"})[0], 204)
+        self.assertEqual(devices.push.load(devices.PUSH_FILE), {})
+
+    def test_the_other_services_notify_through_their_own_door(self):
+        door = devices.serve(port=0, handler=devices.Notify)
+        self.addCleanup(door.shutdown)
+        base = f"http://127.0.0.1:{door.server_address[1]}"
+
+        def post(path, body):
+            request = urllib.request.Request(base + path, data=json.dumps(body).encode(), method="POST")
+            try:
+                with urllib.request.urlopen(request) as answer:
+                    return answer.status
+            except urllib.error.HTTPError as error:
+                return error.code
+
+        sent = []
+        real = devices.notify
+        with mock.patch.object(devices, "notify", lambda body: real(body, send=lambda *a, **k: sent.append((a[:3], k)))):
+            self.assertEqual(post("/notify", {"title": "Gil", "body": "attend l'app"}), 202)
+            self.assertEqual(post("/notify", {"title": "v2", "body": "b", "to": "all"}), 202)
+            self.assertEqual(post("/notify", {"title": "x", "body": "b", "to": "nobody"}), 400)
+            self.assertEqual(post("/elsewhere", {}), 404)
+        for _ in range(50):
+            if len(sent) == 2:
+                break
+            time.sleep(0.01)
+        self.assertEqual(sorted(a for a, _ in sent), [("Gil", "attend l'app", "admins"), ("v2", "b", "all")])
+        self.assertEqual(sent[0][1], {"admin_nodes": devices.admins()})
+        try:
+            urllib.request.urlopen(base + "/notify")
+        except urllib.error.HTTPError as error:
+            self.assertEqual(error.code, 404)
+        self.assertEqual(self.ask("/notify", {"title": "x", "body": "y"})[0], 404, "not on the public door")
+
+
 class CentralCalls(unittest.TestCase):
     def test_get_and_post_with_the_token(self):
         seen = []
@@ -412,7 +461,8 @@ class Contract(unittest.TestCase):
 
     def test_every_route_of_the_contract_is_served(self):
         routes = self.contract["devices"]["routes"]
-        served = {"GET /devices/api/status.json", "POST /devices/api/me"} | {f"POST {p}" for p in devices.ACTIONS}
+        served = {"GET /devices/api/status.json", "POST /devices/api/me", "POST /devices/api/push"} | {
+            f"POST {p}" for p in devices.ACTIONS}
         self.assertEqual(set(routes), served)
 
     def test_a_device_has_the_fields_of_the_contract(self):

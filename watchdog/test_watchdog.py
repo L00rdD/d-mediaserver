@@ -420,6 +420,40 @@ class Main(unittest.TestCase):
         self.assertEqual(state, {"since": {}, "reported": {}})
         self.assertIn("🟢 **dpi**: everything is back up.", self.logs)
 
+class PushAlert(unittest.TestCase):
+    def setUp(self):
+        logs = mock.patch.object(watchdog, "log")
+        self.log = logs.start()
+        self.addCleanup(logs.stop)
+
+    def test_the_admins_iphones_get_the_message_without_markdown(self):
+        push = mock.Mock()
+        push.notify.return_value = 2
+        watchdog.push_alert({"APNS_KEY_P8_BASE64": "k"}, ["🔴 **dpi**: something is wrong", "- Docker down (for 3 min)"], push)
+        title, body, who, settings = push.notify.call_args.args
+        self.assertEqual((title, body, who), ("Media server", "🔴 dpi: something is wrong\n- Docker down (for 3 min)", "admins"))
+        self.assertTrue(settings["PUSH_FILE"].endswith("config/devices/push.json"))
+        self.assertTrue(settings["ADMINS_FILE"].endswith("config/devices/admins.json"))
+        self.log.assert_called_with("notified 2 iPhone(s)")
+
+    def test_nothing_without_a_key_or_a_message(self):
+        push = mock.Mock()
+        watchdog.push_alert({}, ["x"], push)
+        watchdog.push_alert({"APNS_KEY_P8_BASE64": "k"}, [], push)
+        push.notify.assert_not_called()
+
+    def test_a_failure_is_logged_only(self):
+        push = mock.Mock()
+        push.notify.side_effect = OSError("no curl")
+        watchdog.push_alert({"APNS_KEY_P8_BASE64": "k"}, ["x"], push)
+        self.log.assert_called_with("iPhone notification failed: no curl")
+
+    def test_the_devices_module_is_found_from_the_project(self):
+        with mock.patch.dict(sys.modules), mock.patch("os.environ", {}):
+            sys.modules.pop("push", None)
+            watchdog.push_alert({"APNS_KEY_P8_BASE64": "k", "APNS_KEY_ID": "K"}, ["x"])
+        self.log.assert_called_with("notified 0 iPhone(s)")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -35,6 +35,8 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import push
+
 CENTRAL = os.environ.get("ZEROTIER_CENTRAL", "https://api.zerotier.com/api/v1")
 TOKEN = os.environ.get("ZEROTIER_API_TOKEN", "")
 NETWORK = os.environ.get("ZEROTIER_NETWORK", "")
@@ -52,6 +54,10 @@ ADMINS_FILE = os.environ.get("DEVICES_ADMINS_FILE", "/state/admins.json")
 VIEWS_FILE = os.environ.get("DEVICES_VIEWS_FILE", "/state/views.json")
 ROLES = ("member",)  # the roles an app can be hidden from: an admin sees everything
 APP = re.compile(r"^[a-z0-9-]{1,32}$")
+# the app's push tokens by node (push.py), and the door the other services notify through:
+# POST /notify {"title", "body", "to": "admins" | "all"}, on the stack's network only
+PUSH_FILE = os.environ.get("PUSH_FILE", "/state/push.json")
+NOTIFY_PORT = int(os.environ.get("NOTIFY_PORT", "8592"))
 
 cache = {"at": 0.0, "members": []}
 lock = threading.Lock()
@@ -241,6 +247,25 @@ def announce(caller, body):
     update(member["nodeId"], {"name": name_of(body), "description": app[:64]})
 
 
+def subscribe(caller, body):
+    """Keeps the push token of the app asking, under its node (push.py)."""
+    member = member_at(caller)
+    try:
+        push.subscribe(member["nodeId"], body.get("token"), body.get("env"), PUSH_FILE)
+    except ValueError as error:
+        raise Refused(400, str(error))
+
+
+def notify(body, send=push.notify):
+    """A notification from another service, to the admins or to all the phones."""
+    title, text, to = body.get("title"), body.get("body"), body.get("to", "admins")
+    if not isinstance(title, str) or not isinstance(text, str) or to not in ("admins", "all"):
+        raise Refused(400, "title and body: text; to: admins or all")
+    env = dict(os.environ, PUSH_FILE=PUSH_FILE)
+    threading.Thread(target=send, args=(title[:120], text[:400], to, env),
+                     kwargs={"admin_nodes": admins()}, daemon=True).start()
+
+
 def authorize(body):
     update(known(body.get("node")), {"config": {"authorized": True}})
 
@@ -273,8 +298,10 @@ def make_admin(body, caller):
 
 
 def forget_admin(body, _caller):
-    """Removing a device takes its admin right away too, and the apps hidden from it."""
+    """Removing a device takes its admin right away too, the apps hidden from it and its
+    notifications."""
     forget(body)
+    push.drop(body["node"], PUSH_FILE)
     with lock:
         nodes = admins()
         if body["node"] in nodes:
@@ -370,6 +397,8 @@ class Api(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path == "/devices/api/me":
             return self.serve(lambda: (announce(self.caller(), self.body()), self.answer(204)))
+        if path == "/devices/api/push":
+            return self.serve(lambda: (subscribe(self.caller(), self.body()), self.answer(204)))
         if path not in ACTIONS:
             return self.answer(404, {"error": "no such route"})
         self.serve(lambda: self.act(ACTIONS[path]))
@@ -383,14 +412,32 @@ class Api(BaseHTTPRequestHandler):
         self.answer(204)
 
 
-def serve(port=None):
-    server = ThreadingHTTPServer(("", PORT if port is None else port), Api)
+class Notify(Api):
+    """The internal door: other services of the stack notify the phones. Never behind Caddy."""
+
+    def do_GET(self):
+        self.answer(404, {"error": "no such route"})
+
+    def do_POST(self):
+        if self.path.split("?")[0] != "/notify":
+            return self.answer(404, {"error": "no such route"})
+        try:
+            notify(self.body())
+        except Refused as refused:
+            return self.answer(refused.status, {"error": str(refused)})
+        self.answer(202)
+
+
+def serve(port=None, handler=Api):
+    server = ThreadingHTTPServer(("", (PORT if handler is Api else NOTIFY_PORT) if port is None else port), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 
 
 def main():
-    print(f"devices: network {NETWORK or '(none)'}, {'token set' if TOKEN else 'no token: every route answers 404'}, port {PORT}")
+    print(f"devices: network {NETWORK or '(none)'}, {'token set' if TOKEN else 'no token: every route answers 404'}, port {PORT}, "
+          f"notifications {'on' if os.environ.get('APNS_KEY_P8_BASE64') else 'off (no APNs key)'} on port {NOTIFY_PORT}")
+    serve(handler=Notify)
     server = ThreadingHTTPServer(("", PORT), Api)
     server.serve_forever()
 

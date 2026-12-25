@@ -27,8 +27,17 @@ services:
       # the first admins, allowed to let in, rename, remove and make admins (comma separated
       # nodes); then the card changes them, kept in config/devices/admins.json. None: any device
       - DEVICES_ADMINS=${DEVICES_ADMINS:-}
+      # notifications to the app's iPhones (devices/push.py), off without a key: an APNs key
+      # of the Apple developer account (Keys, Apple Push Notifications service), base64, its
+      # ID, the team's ID and the app's bundle ID. The other services notify through
+      # http://devices:8592/notify, never published
+      - APNS_KEY_P8_BASE64=${APNS_KEY_P8_BASE64:-}
+      - APNS_KEY_ID=${APNS_KEY_ID:-}
+      - APNS_TEAM_ID=${APNS_TEAM_ID:-}
+      - APNS_TOPIC=${APNS_TOPIC:-com.l0rdd.mediaserver}
     volumes:
-      # the admins as the card changes them (create config/devices before the first start)
+      # the admins as the card changes them and the phones' push tokens (create config/devices
+      # before the first start)
       - ./config/devices:/state
       # only the public half of the host's identity (its first field is the node's address)
       - ${ZEROTIER_IDENTITY:-/var/lib/zerotier-one/identity.public}:/zerotier/identity.public:ro

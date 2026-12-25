@@ -61,6 +61,18 @@
           "404": "the address is no member of the network"
         }
       },
+      "POST /devices/api/push": {
+        "about": "The app gives the device token Apple's push service (APNs) gave it, kept under its node (found by the ZeroTier address the request comes from) to send it the server's notifications: to the admins, an iPhone waiting for its app, the server in trouble; to all, a new version of the app. A removed device gets no more.",
+        "body": {
+          "token": "string, the APNs device token in hex digits",
+          "env": "string, production (ad hoc and release builds) or sandbox (debug builds)"
+        },
+        "answers": {
+          "204": "kept",
+          "400": "no token, or env neither production nor sandbox",
+          "404": "the address is no member of the network"
+        }
+      },
       "POST /devices/api/authorize": {
         "about": "Lets a waiting device into the network.",
         "body": {
