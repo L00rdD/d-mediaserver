@@ -818,14 +818,23 @@ def landing(token, link, files):
 
 
 def status(now=None):
-    """The hub card's view: the live links, the downloads, the apps, the tunnel."""
+    """The hub card's view: the live links, the downloads, the apps, the tunnel, and the
+    invitations waiting for their app (the home page's banner for admins)."""
     links = listing(now=now)
     return {
         "tunnel": bool(address()),
         "apps": len(apps()),
         "downloads": sum(l["downloads"] for l in links),
         "links": [{k: l[k] for k in ("kind", "title", "expires", "downloads")} for l in links],
+        "waiting": waiting(links, invites.build()),
     }
+
+
+def waiting(links, info):
+    """The invitations whose iPhone is registered but the app built is not for it yet: who,
+    and where its build stands ("" when none was started)."""
+    return [{"name": l["path"], "build": (l.get("build") or {}).get("state", "")} for l in links
+            if l["kind"] == "invite" and l.get("device") and not invites.installable(l, info)]
 
 
 # ---------- the public door ----------

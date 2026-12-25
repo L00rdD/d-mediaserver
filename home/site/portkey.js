@@ -1,9 +1,10 @@
 // Fills the Portkey card and shows it. Portkey (the optional links that send a film, a
 // series, a game or an app of the server to anyone) serves its state on port 8589 of the same host (CORS open); when it
 // does not answer, the card stays hidden. The list shows the links still alive.
+// On an admin device, a banner at the top of the page names the invitations whose iPhone
+// waits for its app (Portkey's "waiting") and where its build stands.
 (async () => {
   const card = document.getElementById("portkey");
-  if (!card) return;
 
   let s;
   try {
@@ -13,6 +14,8 @@
   } catch {
     return;
   }
+  await waitingBanner(s.waiting || []);
+  if (!card) return;
 
   const el = (tag, text) => {
     const e = document.createElement(tag);
@@ -53,3 +56,37 @@
   }
   card.hidden = false;
 })();
+
+// Whether this device is an admin, as the Devices card tells it (devices.js); with no devices
+// service every device is
+async function isAdmin() {
+  try {
+    const r = await fetch("/devices/api/status.json", { cache: "no-store" });
+    if (!r.ok) return true;
+    const d = await r.json();
+    return (d.role || (d.admin === false ? "member" : "admin")) === "admin";
+  } catch {
+    return true;
+  }
+}
+
+const WAITING = { "": "is waiting for the app", running: "is getting the app: it is being built", failed: "is waiting: the build failed" };
+
+async function waitingBanner(waiting) {
+  if (!waiting.length || !(await isAdmin())) return;
+  const bar = document.createElement("div");
+  bar.className = "pk-waiting";
+  Object.assign(bar.style, {
+    position: "fixed", top: "0", left: "0", right: "0", zIndex: "1000", padding: "10px 16px",
+    background: "rgba(2, 7, 13, 0.92)", color: "#e6f6ff", font: "15px/1.4 system-ui, sans-serif",
+    textAlign: "center", borderBottom: "1px solid #73e3ff",
+  });
+  const text = document.createElement("span");
+  text.textContent = waiting.map((w) => `${w.name}'s iPhone ${WAITING[w.build] || WAITING[""]}`).join(" · ") + " — ";
+  const open = document.createElement("a");
+  open.href = `http://${location.hostname}:8589/`;
+  open.textContent = waiting.some((w) => !w.build || w.build === "failed") ? "Send it in Portkey" : "See it in Portkey";
+  open.style.color = "#73e3ff";
+  bar.append(text, open);
+  document.body.append(bar);
+}

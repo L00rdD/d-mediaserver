@@ -158,6 +158,17 @@ class Doors(Base):
         self.assertEqual((code, ipa), (200, b"PK\x03\x04 an ipa"))
         self.assertEqual(portkey.alive(self.token)["downloads"], 1)
 
+    def test_the_status_names_the_iphones_waiting_for_their_app(self):
+        waiting = lambda: portkey.status()["waiting"]
+        with mock.patch.object(portkey, "address", return_value=""), mock.patch.object(portkey, "apps", return_value=[]):
+            self.assertEqual(waiting(), [], "no iPhone registered yet")
+            self.ask(f"/i/{self.token}/udid", answer_of())
+            self.assertEqual(waiting(), [{"name": "Léa", "build": ""}])
+            portkey.building(self.token, {"state": "running", "since": 1})
+            self.assertEqual(waiting(), [{"name": "Léa", "build": "running"}])
+            put_build(self.app, [UDID])
+            self.assertEqual(waiting(), [], "its app is there")
+
     def test_a_build_for_other_iphones_installs_nothing(self):
         self.ask(f"/i/{self.token}/udid", answer_of())
         put_build(self.app, ["11111111-1111111111111111"])
